@@ -13,15 +13,18 @@ The menu builder is the core of the dashboard experience.
 **Menu Items**
 - Add items with: name, price, description (optional), photo (optional)
 - **Dietary tags** — a closed set of badges (vegan, vegetarian, gluten-free, lactose-free, contains-nuts, and one of three spice levels) picked as chips in the item dialog. Spice levels are mutually exclusive, and the server normalises the list on every write (unknown values dropped, duplicates collapsed, the hottest level kept) so a hand-edited menu can never render two chilli badges
-- **English translation** — optional English name and description per item, in a collapsible section. Fallback is per field, not per item: a translated name with an untranslated description reads as English name + Turkish description, so a half-translated menu has no gaps
+- **English translation** — optional English name and description per item, and optional English names for categories, portions, extras groups and extras. Fallback is per field, not per item: a translated name with an untranslated description reads as English name + Turkish description, so a half-translated menu has no gaps. Orders, kitchen tickets and receipts keep the Turkish names
 - **Mark a single item out of stock ("86")** without deleting it — unavailable items are greyed out on the public menu and blocked from new orders; a stale client that still tries to order one is rejected server-side
-- Drag to reorder within a category
-- Photo upload with plan-tier size limits (512 KB on Free, up to 2 MB on Pro+)
+- Put a category's items in order: a button turns them into short rows that move by a handle, also with a finger, or one place at a time with arrows
+- Photo upload with plan-tier size limits (512 KB on Free, up to 2 MB on Pro+). A photo is turned upright, stripped of its metadata (location included), resized and stored as WebP with a small copy for lists
+- **One price reader everywhere** — an amount that can't be read one way only ("1.250.50") is marked and can't be saved, instead of being stored as another number
 
 **Save Behavior**
-- Single "Save" action for the full menu
-- If a plan limit is exceeded after a plan downgrade, the save is blocked with a specific error message and a one-click revert option
-- **Versioned saves** — the menu carries a version that goes up on every content save (the editor, the example menu, an admin edit, a category move, plan enforcement trimming the menu). The editor sends the version it loaded; a save from an older copy — a second tab, a phone left open — gets `409 MenuChanged` and changes nothing. The editor then stops saving and shows a banner with a reload button, instead of silently overwriting the newer menu
+- Every change saves itself; there is no Save button
+- A save that would grow the menu past the plan's limits is refused with a specific error message and a one-click undo; a menu left over the limit by a downgrade can still be edited and cut down
+- **Versioned saves** — the menu carries a version that goes up on every content save (the editor, the example menu, an admin edit, a category move, plan enforcement trimming the menu). The editor sends the version it loaded; a save from an older copy — a second tab, a phone left open — gets `409 MenuChanged` and changes nothing. The editor then puts its unsaved edits on top of the newer menu, category by category, and saves again; only when both sides changed the same category does it lock and name that category
+- **A save state that stays on screen** — a quiet line says saving, saved or not saved. When the server can't be reached the editor retries by itself and as soon as the connection is back; leaving the page with unsaved edits asks first
+- **Items are edited by id** — saving a dialog puts back only what was changed in it, so a price set on another device meanwhile is kept
 - **Sold-out flags are not content** — a full save keeps the stored flag of every existing category and item, so a dish staff marked sold out during service isn't switched back on by the owner saving an edit, and toggling a flag never moves the version or blocks the owner's next save
 - Every write to the menu document (editor save, sold-out toggle, reorder, image upload, header photos) runs under a row lock and applies its change to what the row holds at that moment, so two writes at the same instant both land
 - Category moves (arrows and drag) go through the same versioned save, so a move can't drop edits still on their way to the server
@@ -45,14 +48,19 @@ What a customer gets after scanning the QR. Everything here is available on **ev
 - Normalised again at render time, so legacy or hand-edited data can never show two spice levels or an unknown tag
 
 **Item detail sheet**
-- Tapping a row opens a bottom sheet with the large photo, full description, badges, price and the out-of-stock state
+- Tapping a row opens a bottom sheet with the whole photo (never cropped to a strip), full description, badges, price and the out-of-stock state
 - Only rows that have a photo or a description are tappable — a bare name-and-price row doesn't open a sheet that repeats itself
 - Routeless by design (client-side state), so the SEO prerender manifest and sitemaps are untouched. Tappable rows are proper buttons: Enter/Space open them and they take a focus ring
 
 **TR/EN switch**
-- Appears in the menu header only when at least one item actually carries an English translation — otherwise "English" would be Turkish content under English chrome, which reads as broken rather than bilingual
-- The restaurant's own menu language is the default; a guest's choice is remembered **per restaurant** in local storage, so reading one menu in English doesn't switch every other menu that phone opens
+- Appears in the menu header only when the menu actually carries some English text (a dish, a category, a portion or an extra) — otherwise "English" would be Turkish content under English chrome, which reads as broken rather than bilingual
+- The restaurant's own menu language is the default, except that a menu with English text opens in English on a phone that doesn't ask for Turkish; a guest's choice is remembered **per restaurant** in local storage, so reading one menu in English doesn't switch every other menu that phone opens
 - Page metadata and structured data keep following the restaurant's published language, so the JSON-LD can't end up claiming English over Turkish item names
+
+**Speed**
+- The page asks for the menu at the same moment as its own code, not after it; the first download carries only what the menu needs
+- Lists load small copies of the photos; the large one loads when a dish is opened
+- A tap on "+" or a letter in the search redraws only the rows and counters it changes. Measured on a 210-dish menu with the processor slowed four times: a tap answers in about 30 ms in all nine designs
 
 ---
 
@@ -89,7 +97,7 @@ A swipeable strip of photos at the very top of the public menu — campaign post
 
 - Owners upload photos from the Menu Designer, reorder them and remove them; the order set there is the order guests see
 - Works on **all nine designs**: one shared component, and each design passes its own accent, corner radius and surface so the controls look native rather than bolted on
-- Advances on its own roughly every five seconds, and **pauses** on hover, while the guest is dragging, and whenever the browser tab is hidden — an off-screen carousel never burns a phone battery
+- Advances on its own, every five seconds unless the owner picks another time (3 to 20 seconds, previewed live before saving), and **pauses** on hover, while the guest is dragging, and whenever the browser tab is hidden — an off-screen carousel never burns a phone battery
 - Honours `prefers-reduced-motion`: autoplay and slide motion switch off while the arrows and dots keep working
 - A single photo renders as a fixed banner with no controls; with none uploaded the templates render exactly as before
 - Photos are validated by their actual bytes (not the declared type), capped per plan in both count and file size, and a failed save rolls the stored file back so no orphans accumulate
@@ -153,12 +161,12 @@ Each design sets its own typefaces, colours and layout; none is a recolour of an
 Typing a full menu in by hand is the single biggest piece of friction at signup. This turns a photo of a printed menu into an editable draft.
 
 - **Upload** up to 10 photos (JPEG/PNG/WEBP) or one PDF. Photos are downscaled client-side to a 2000px long edge before upload — a courtesy that cuts upload time and vision-token cost, never a control: every bound is re-checked server-side against magic bytes, a per-file cap, a total-size cap and a PDF page ceiling
-- **Provider-agnostic by construction** — the wizard talks to a single `analyzeMenu()` interface and never learns which vendor answered. Adapters speak raw REST over the built-in `fetch`, so there is **no SDK dependency** and swapping providers is an env change (`AI_PROVIDER`, `AI_MODEL`), not a deployment of new packages
+- **Provider-agnostic by construction** — the wizard talks to a single `analyzeMenu()` interface and never learns which vendor answered. Adapters speak raw REST over the built-in `fetch`, so there is **no SDK dependency**: changing the model is an env change (`AI_MODEL`), and another vendor is one adapter file rather than a new package
 - **The model is never trusted.** Structured output is requested, but the answer is validated against a Zod schema server-side regardless. On a schema failure the concrete validation issues are fed back for exactly **one repair retry** before a typed error is raised — which is what makes it safe to run a small, cheap model here
 - **Turkish price parsing is explicit**, because getting it wrong is expensive: `1.250,00 TL` → `1250`, never `1.25`. The dot/comma ambiguity is resolved by a locale-independent last-separator rule, and ranges ("100-150") are refused rather than guessed
 - **It skips rather than invents.** A row the model cannot read is left out and reported in a warnings list, and the review step leads with that list — telling the owner plainly which items to add by hand. Rows it read but is unsure about are highlighted separately
 - **Nothing is saved until approved** — the owner edits names and prices in place, unticks items or whole categories, and chooses append-or-replace when a menu already exists. The approved rows then enter the menu through the ordinary save path, so server-side normalisation, plan limits and the undo action all apply unchanged
-- **Spend is capped in layers** — plan gate (Starter+), a per-actor hourly rate limit, and a per-restaurant daily quota on the Istanbul business day. A quota slot is reserved *before* the call so concurrent uploads can't slip through together, and it is refunded whenever an attempt returns nothing usable
+- **Spend is capped in layers** — plan gate (Starter+), a per-actor hourly rate limit, and a per-restaurant daily quota on the Istanbul business day. A quota slot is reserved *before* the call so concurrent uploads can't slip through together, and it is refunded when an attempt fails; an answer that found no menu counts
 - **Uploaded files are never stored** — they are analysis input and are dropped when the request ends
 
 ---
@@ -181,14 +189,15 @@ For restaurants that already have a professionally designed menu, the public men
 - **Custom table names** — each table can be given a custom display name (e.g., "Garden", "VIP 1", "Terrace") that appears everywhere in the dashboard: cards, order dialogs, merge/transfer pickers, and snackbar notifications. Defaults to "Table N" when no custom name is set.
   - Stored as `customName` on the `Tables` DB row; nullable (null = use default label)
   - Rename dialog accessible via the pencil icon on every table card; supports clearing the custom name to revert to the default
-  - Name changes update local state optimistically and are confirmed via `PUT /api/tables/:tableId/name`
+  - Name changes are saved via `PUT /api/tables/:tableId/name`, then shown
 - When table count is reduced, tables are deleted from the highest-numbered end, preserving custom names for all remaining tables. A table with an open bill, or with paid dishes still in the kitchen, is refused (`409 TablesInUse`, naming the tables) instead of being deleted with its unpaid lines, and the staff assignments of removed tables go with them
-- Mark tables as occupied / free
+- A table reads as in use or free from what is on its bill
 - Track per-table order accumulation
 - Merge a secondary table into a primary (combined bill view); a merged secondary refuses new orders and kitchen sends, so nothing is added to a table nobody bills
 - Transfer a whole table's bill to another table, or move **individual item rows** between tables (partial transfer)
 - Merge and transfer are **status-safe**: combining rows keys on name + price + **status** + note, so a pending item is never folded into an already-served one (kitchen state and item notes are preserved)
-- Close bill with payment method: Full payment / Equal split / Per-item — *recording payments requires Starter and above (see [Payment Tracking](#payment-tracking)); on the Free plan you can take orders but not close the bill*
+- Lowering the table count asks first, naming the tables that go and the printed QR codes that stop working
+- Close bill with payment method: Full payment / Equal split / Per-item — *recording payments requires Starter and above (see [Payment Tracking](#payment-tracking)); on the Free plan a bill can be closed, but no receipt or sale is recorded*
 
 ---
 
@@ -198,26 +207,27 @@ Restaurant-scoped sub-accounts for waiters, kitchen, cashiers, and managers — 
 
 **Identity model**
 - New `StaffUser` table, isolated from the `User` (owner) table; composite `(restaurantId, username)` unique
-- 6-digit numeric PIN (bcrypt-hashed) for fast in-restaurant login — mobile devices auto-open the numeric keypad; optional full password for managers
+- 6-digit numeric PIN (bcrypt-hashed) for fast in-restaurant login — mobile devices auto-open the numeric keypad
 - Distinct JWT type (`type: 'staff'`) and a separate refresh cookie (`staffRefreshToken`) so an owner and a staff member can stay signed in on the same physical device
-- Per-device sessions with a "Devices" panel: the owner can revoke an individual device with one tap (added to Redis blacklist)
-- Lockout after 5 failed PINs for 15 minutes; per-IP rate limit on login
+- Wrong PINs lock the account for 15 minutes **on that network only**, with a wider backstop across networks, so a few wrong PINs from somebody else's network don't lock a waiter out mid-shift. An unknown name, a wrong PIN and a locked account all get the same answer. The owner's Staff page shows a locked member with an unlock button
+- The sign-in page offers the usernames that last signed in on that device (up to five, for 30 days), so on a shared tablet a waiter taps a name and types only the PIN
 
 **Table assignment mode** *(per-restaurant setting)*
 - `free` (default) — every waiter sees every table, picks up whichever is free. Matches the most common small-restaurant workflow with zero setup.
 - `assigned` — each table is assigned to one or more specific waiters; a waiter only sees their own tables. Managers and the owner still see everything. Server-side filter (not client-only), so SSE events also respect the assignment.
 - Switching modes is a single toggle in the Staff tab; in `assigned` mode a multi-select table picker appears next to each waiter row.
-- Long-press a table card in the waiter app to temporarily transfer it to a colleague (`tables.transfer` permission).
+- Move a whole bill or single lines to another table from the table page (`tables.transfer` permission).
 
 **Role + permission system**
 - Four built-in roles: `manager`, `waiter`, `kitchen`, `cashier`
-- Permission flags include `tables.takeOrder`, `tables.cancelItem`, `tables.merge`, `tables.transfer`, `payments.collect`, `payments.applyDiscount`, `kitchen.view`, `kitchen.markReady`, `kitchen.reprintTicket`, `staff.manage`, `reports.viewDay`
+- Permission flags include `tables.takeOrder`, `tables.cancelItem`, `tables.merge`, `tables.transfer`, `payments.collect`, `payments.applyDiscount`, `payments.refund`, `kitchen.view`, `kitchen.markReady`, `kitchen.reprintTicket`, `staff.manage`, `reports.viewDay`
 - Owner-side override panel (hidden behind an "Advanced" accordion so the default flow stays a single role-pick): every role has defaults, but a single user's flags can be fine-tuned (e.g., "waiter Mehmet can apply discounts, others can't", or "this waiter can take orders but not collect payments" for restaurants with a dedicated cashier)
-- Contextual constraints (e.g., "waiters can only cancel items on tables they opened, within X minutes") enforced in the controller — not in the JSON, where they'd be brittle
+- Contextual checks live in the controller — not in the JSON, where they'd be brittle: in `assigned` mode a waiter only touches their own tables, and cancelling food the kitchen has started needs a reason and, past the approval limit, a manager's PIN
 
 **Approval settings (owner-only, Staff tab)**
-- **Manager override PIN** — a restaurant-level 6-digit PIN that authorises over-threshold discounts/comps/voids from any staff terminal, so a restaurant with no manager-role staff still has a working approver (stored bcrypt-hashed; only "set / not set" is ever exposed)
-- **Approval threshold (%)** — how much of a bill a non-manager may discount/comp/void on their own before a manager PIN is required; owner-tunable 0–100 (default 5, `0` = always require approval). Governs both the comp/void and the payment-discount gates
+- **Manager override PIN** — a restaurant-level 6-digit PIN that authorises discounts, comps, voids and refunds past the limit from any staff terminal, so a restaurant with no manager-role staff still has a working approver (stored bcrypt-hashed; only "set / not set" is ever exposed)
+- **Approval threshold (%)** — how much of a bill a non-manager may give away on their own before a manager PIN is required; owner-tunable 0–100 (default 5, `0` = always require approval)
+- **Amount cap (₺)** — an optional second limit in lira beside the percentage; whichever is reached first asks. Both count comps, voids, cooking cancels, discounts and refunds of one bill **together** (see [Comp & Void](#comp--void))
 
 **Staff management UI (owner-only)**
 - New "Staff" tab in the dashboard
@@ -235,14 +245,17 @@ A mobile-first, permission-gated slice of the dashboard purpose-built for phone 
 
 - Available on **Starter and above**; route lives under `/staff/waiter` after PIN login
 - Bottom-nav layout (Tables · Open Orders · Profile)
-- Take orders directly from the menu, add per-item notes ("no onion", "extra spicy"), use a quantity stepper, then **Send to Kitchen** in one batch
-- Collect payments (full / equal split / per-item) when `payments.collect` is granted; discounts gated separately by `payments.applyDiscount`
-- "Ready" banner with vibration when the kitchen marks one of the waiter's orders ready (via the SSE realtime channel)
-- Device-pinning so the waiter doesn't need to re-enter the PIN every shift
+- Take orders directly from the menu: a dish with no choices is added with one tap and its row turns into − n +. Add per-item notes ("no onion", "extra spicy"), then **Send to Kitchen** in one batch
+- Lines the kitchen hasn't seen change with − and +, no dialog; for lines already started, the reason is picked from chips. A line with a note stays apart from a plain one, and lines keep their place while they change
+- **A refusal is explained** — when an order doesn't go through, the cart says why (connection, sold out, menu changed, table merged…), takes out only a line that has sold out and keeps the rest
+- Collect payments (full / equal split / per-item) when `payments.collect` is granted; discounts gated separately by `payments.applyDiscount`. The success screen hands over the receipt as a PDF and can correct a wrongly tapped method with a manager's PIN
+- **Calls from tables** — a guest calling the waiter or asking for the bill buzzes on any tab, with an "On my way" button; the table's card, its page and a count on the Tables tab show it until someone takes it. Cashiers see tables asking for the bill first
+- "Ready" banner with vibration, on any tab, when the kitchen marks an order ready on a table the waiter can see (via the SSE realtime channel)
+- The device stays signed in for 30 days, so the waiter doesn't re-enter the PIN every shift
 - **Managers and cashiers** also get a day report; managers get a **Stock** page to mark dishes sold out from the phone during service
-- **Floor actions are instant** — "Served", "Serve all", approve / reject and send to kitchen show on screen the moment they are pressed, roll back if the server refuses, and every outcome shows a snackbar. Writes to the same table run one after another (the server checks each against the table's version); different tables run in parallel
+- **Serving is instant** — "Served" and "Serve all" ask once, then take the lines off the screen at once and put them back if the server refuses. Approving a guest order and sending to the kitchen wait for the server. Writes to the same table run one after another (the server checks each against the table's version); different tables run in parallel
 - **Stable lists** — tables sort by number and lines by when they went to the kitchen, so serving a plate never reshuffles the screen
-- A cart whose send-to-kitchen failed keeps its items without adding them twice on retry; an idempotency key makes a retried append land once
+- If the lines are added but the send to the kitchen fails, the table page says so and offers to send again; an idempotency key makes a retried append land once
 - The payment screen reloads on any change to its table (comp, void, accepting a guest order, close, merge, transfer)
 
 ---
@@ -253,18 +266,20 @@ Real-time order feed targeted at a tablet or in-store screen in the kitchen.
 
 - Available on **Pro and above**; route `/staff/kitchen`, optimised for landscape full-screen. The plan gate is enforced server-side on send-to-kitchen, ticket rendering and the kitchen stream (a restaurant in its grace period keeps working)
 - Cards appear automatically when a waiter sends an order (SSE-driven, no polling)
-- Each card shows table number + custom name, waiter, line items with portion, extras and notes, and a live "preparing" timer that turns amber at 15 minutes and red at 25
+- Each card shows table number + custom name, line items with portion, extras and notes, and a live "preparing" timer that turns amber at 15 minutes and red at 25
 - **Paid dishes stay on the ticket** — when a table pays for a dish that is still cooking, the line leaves the bill but stays on the kitchen screen with a plain "Paid" caption until it is served. A partly paid line splits: the unpaid rest stays on the bill, the paid part stays with the kitchen
-- **"Ready" button** marks the whole order ready, which clears the card and pushes a banner to the waiter's phone
+- **"Ready" button** marks the whole order ready, which clears the card and pushes a banner to the waiter's phone; an "Undo" button stays for a few seconds, and prep-time figures leave the undone tap out
+- **Chime** for new tickets, off until someone turns it on, remembered per device
+- **Cancelled while cooking** — the ticket stays up as "cancelled, stop" until a cook taps "Seen" (15 minutes at most), so a plate isn't finished for nobody
 - **Thermal receipt printing**:
   - Server renders the ticket as ESC/POS bytes (`esc-pos-encoder`)
-  - **Pro**: WebUSB / WebSerial — the KDS browser sends the bytes directly to a USB or serial thermal printer (58 mm / 80 mm)
+  - **Pro**: WebUSB — the KDS browser sends the bytes directly to a USB thermal printer (58 mm layout)
   - **Enterprise** *(planned)*: optional "TRQR Print Agent" — a small Node binary running on a Raspberry Pi or mini-PC in the restaurant LAN, queues jobs and handles network/USB printing offline-safely
   - Reprint button (gated by `kitchen.reprintTicket`) re-emits the same content with a `[REPRINT]` stamp; ticket text is stripped of control bytes so an order note can't inject printer commands
   - Offline queue: pending tickets persisted in localStorage and flushed when the printer reconnects
   - **Poison-ticket recovery**: a ticket that keeps failing at the USB level (bad bytes, a rejected command) is set aside after a few attempts so it can't wedge every ticket queued behind it — the KDS shows a "couldn't print" count so the kitchen can reprint that table by hand, while a device-level failure (unplugged cable) simply waits for the next retry and never quarantines a good ticket
-- **Offline awareness**: a persistent banner appears the moment connectivity drops, so kitchen and waiter staff can tell a network outage from an app fault
-- **Multiple kitchen stations** *(Enterprise, planned)*: menu items will be taggable with a station (`grill`, `cold`, `bar`, `dessert`) and routed to separate printer queues; the per-item station column is already in place server-side
+- **Offline awareness**: a persistent banner appears the moment connectivity drops, so kitchen and waiter staff can tell a network outage from an app fault. If only the live stream is down, screens refresh every 15 seconds and say so, and a ticket that arrived meanwhile is printed once
+- **Multiple kitchen stations** *(Enterprise, planned)*: menu items will be taggable with a station (`grill`, `cold`, `bar`, `dessert`) and routed to separate printer queues; the order line already has a field for it server-side
 
 ---
 
@@ -285,11 +300,13 @@ The owner can follow the kitchen from the dashboard without signing in to a kitc
 
 For owners who run the floor from one screen: everything waiting on someone, table by table.
 
+- Tables that called the waiter or asked for the bill, at the top, with a button to take the call
 - Guest orders waiting for approval — approve or reject per line or per table (reject-all asks first)
 - Plates the kitchen has called ready — "Served" per line, or "Serve all" for every preparing and ready line on the table (asks first)
 - With an active kitchen account, unsent lines show with "Send to Kitchen"
 - Live over the `tables` stream; actions apply on screen at once and roll back on failure; tables keep their order while plates go out
 - Below Pro the page shows an upgrade prompt; a restaurant in its grace period keeps using it
+- **Live counts in the side menu** — whichever page is open, Service shows the tables waiting on someone and Kitchen the tickets still cooking, in the wide and the collapsed menu and on the phone. One realtime stream serves the whole dashboard
 
 ---
 
@@ -299,24 +316,24 @@ The plumbing that makes the waiter app and KDS feel live.
 
 **Order item state machine**
 - Each line item carries a stable UUID (replaces today's array-index identity, which races under concurrent edits)
-- States: `pending` → `preparing` → `ready` → `served`; `cancelled` is terminal from any state
+- States: `pendingApproval` (guest orders) → `pending` → `preparing` → `ready` → `served`; anything not yet served can be cancelled, a served line only comped or voided
 - `pending` items are visible to the waiter but not yet to the kitchen — they batch on "Send to Kitchen"
 - Existing open tables backfilled to `served` during migration so nothing dumps onto the kitchen screen on day one
 
 **Realtime channel — Server-Sent Events**
-- `GET /api/realtime/stream?channel=kitchen|tables|all` — restaurant-scoped, heartbeat every 25 s, re-checks token revocation on every beat
+- `GET /api/realtime/stream?channel=kitchen|tables|all` — restaurant-scoped, heartbeat every 25 s, re-checks token revocation about every 75 s
 - Authenticated with a **single-use stream ticket**: the client `POST`s for a short-lived (30 s) opaque ticket over a normal Authorization-header request, then opens the stream with that ticket — the access token never rides in the EventSource URL (and so never lands in proxy/CDN logs or browser history)
-- Event types: `order.created`, `order.itemAdded`, `order.itemPaid`, `order.itemCancelled`, `order.adjusted`, `order.statusChanged`, `order.sentToKitchen`, `table.merged`, `table.unmerged`, `table.transferred`, `table.closed`, `table.renamed`, `kitchen.ticketRendered`
+- Event types: `order.customerPlaced`, `order.itemAdded`, `order.itemPaid`, `order.itemCancelled`, `order.adjusted`, `order.statusChanged`, `order.sentToKitchen`, `table.merged`, `table.unmerged`, `table.transferred`, `table.closed`, `table.renamed`, `kitchen.ticketRendered`, plus the guest calls
 - Single Node `EventEmitter` per process now; planned move to Redis Pub/Sub when we add a second backend instance
 - EventSource on the client with capped exponential-backoff reconnect, a heartbeat watchdog, and refresh single-flight (a burst of reconnects shares one token refresh). The watchdog restarts when a hidden tab is shown again, and an open started before the tab was hidden can't create a second stream that delivers every event twice
 - Screens refetch on a leading and a trailing edge, so the last event of a burst is never dropped; only the newest response writes the screen, and a reconnect triggers a resync
-- Staff open the `kitchen` channel only with `kitchen.view`, `tables` only with `tables.view`; one account can hold at most six streams; the kitchen stream receives payments and adjustments without money fields, plus table close, merge and transfer events
+- Staff open the `kitchen` channel only with `kitchen.view`, `tables` only with `tables.view`; one account can hold at most six streams, a staff phone opens one for the whole app, and the per-restaurant cap follows the plan's staff seats; the kitchen stream receives payments and adjustments without money fields, plus table close, merge and transfer events
 - **Optimistic floor actions** — a shared hook shows each action on top of the server's list as soon as it is pressed, keeps it while a list fetched *before* the write arrives, drops it once a list fetched *after* the write arrives (that list already carries the change), and takes it back off if the write fails. The server's line moves (ready, served, approve, reject, send to kitchen) are mirrored on the client as idempotent patches
 
 **Why SSE, not WebSockets**
 - Traffic is one-way (server → client); waiter / KDS actions are plain REST mutations
 - Survives Cloudflare / Nginx by default with the right `Cache-Control` and `X-Accel-Buffering: no` headers
-- Built-in reconnect; no custom heartbeat / protocol layer needed
+- Plain HTTP; reconnect, heartbeat and ticket are a thin layer on top
 
 ---
 
@@ -324,11 +341,11 @@ The plumbing that makes the waiter app and KDS feel live.
 
 The rules that keep two screens, two waiters or a retried request from corrupting a bill or a menu.
 
-- **Stale writes are refused, not merged** — the menu has a version (`409 MenuChanged`), each table has an optimistic-lock version, and a full payment carries the total on screen (`409 BillChanged`). The dashboard's full-order save carries the table version, so a stale list is refused instead of dropping a guest's QR order; saves of one table are serialised and rebuilt on the server's latest copy
+- **Stale writes are refused** — the menu has a version (`409 MenuChanged`; the editor then puts the two copies together, or asks when both changed one category), each table has an optimistic-lock version, and a full payment carries the total on screen (`409 BillChanged`). The dashboard's full-order save carries the table version, so a stale list is refused instead of dropping a guest's QR order; saves of one table are serialised and rebuilt on the server's latest copy
 - **Rows the table no longer holds** — an order id that was already paid or moved from another screen gets `409 StaleOrders` instead of coming back as a new line billed twice; a repeated id gets `400 DuplicateOrderId`
 - **Raising the quantity of a line already sent** creates new pending units at today's price, through the sold-out check; an unsent line folds them back in when the price is unchanged
 - **Cancel and comp name the line state** — the unsent unit, not the one cooking
-- **Clearing a table** — staff can't erase sent or served lines with one request (`403 UseCancelOrAdjust`; the owner keeps the full close); unapproved guest orders survive the close, and the close is audited
+- **Clearing a table** — staff can't erase lines still on the bill with one request (`403 UseCancelOrAdjust`; the owner keeps the full close); unapproved guest orders survive the close, and the close is audited
 - **No dangling references** — the menu is a JSON tree without foreign keys, so deletes clean up after themselves: campaign scopes drop deleted categories and items (and a campaign whose every target is gone is flagged in the editor rather than widened to "all"), staff table assignments go with deleted tables, and a guest cart saved before a menu change is checked against the menu on load
 - **Snapshots** — line names, portions, extras and table numbers are saved with the order, so receipts and reports read true after the menu changes
 
@@ -339,17 +356,34 @@ The rules that keep two screens, two waiters or a retried request from corruptin
 Available on Starter and above.
 
 - Record sales when a table's bill is closed
-- Payment methods: full, split, per-item
+- Ways to pay: full, equal split, per-item
+- **Cash or card is one tap** — two buttons carrying the amount, nothing picked in advance, so a hurried tap can't book a card payment as cash
+- **An equal split where everyone pays their own way** — one screen lists each person's share to the kuruş (₺100 between three is 33.34 + 33.33 + 33.33), each with its own cash or card, and buttons that fill the rest in one tap. It stays one receipt, stored with its parts, and every report adds cash and card from those parts
+- **Correcting the method** — the owner can fix a wrongly booked method on any receipt; staff can do it from the success screen with a manager's PIN, within the same business day. Each correction is logged from and to
 - **Percentage discount** — apply a 0–100% discount at the payment confirmation step; raw subtotal, discount line, and discounted total shown in the breakdown
 - Items and totals stored per transaction in `SalesRecord`, including `discountPercent`, `discountAmount`, and `splitType`
 - **Atomic** — a single `POST /tables/:id/pay` endpoint books the `SalesRecord` and updates the table in one DB transaction; an optimistic-lock conflict rolls both back, so a retry can never half-settle a bill (the old two-call flow could double-collect or drop the revenue record on a network blip)
 - **Server-validated totals** — the receipt lines and total are derived from the table's own billable rows; the client-supplied total is cross-checked and rejected if it doesn't add up, so the amount on the books can't be tampered with from the client. The manager-approval discount threshold is evaluated against the server-computed gross
-- **Idempotent** — each pay action carries an idempotency key; a dropped response replayed on retry returns the original receipt instead of charging twice. A replay aimed at another table is refused, and the dashboard reuses a key only to retry the same payment
+- **Idempotent** — each pay action carries an idempotency key; a dropped response replayed on retry returns the original receipt instead of charging twice. A replay aimed at another table is refused, and the dashboard reuses a key only to retry the same payment. When no answer comes back, the screen says so and asks once more under the same key, instead of claiming the payment failed
 - **The bill on screen is the bill that's paid** — the dashboard and the waiter app send the gross total that was on screen; if the server's total differs, it answers `409 BillChanged`, books nothing, and both screens reload the bill. The payment dialog waits for the server, so a refused payment never shows the "paid" step
 - **Paid dishes stay with the kitchen** — paying for a preparing or ready dish moves it off the bill into a separate kitchen list stamped with the payment time, so the ticket doesn't vanish mid-cook and the waiter still sees the plate as ready. Money paths read the bill only, so totals, receipts and comps are unaffected
 - Unapproved guest orders are left out of the total, the split picker and the allocator; an equal split needs two or more people and shows each share
 - **Unique receipts** — receipt numbers (`YYYYMMDD-NNNN`) are issued under a per-restaurant advisory lock held to commit, backed by a unique index, so two concurrent payments can never share a number
+- **One way in** — a sale is booked only by paying a table, so nothing can appear on the books that wasn't on a bill
 - Used as input for the Analytics revenue charts
+
+---
+
+## Refunds
+
+Available on Starter and above.
+
+- Refund a whole receipt or single lines of it, from the receipt. A refund is **a receipt of its own** that points at the original; the original never changes
+- The amount follows the discount the receipt was sold with, and the last refund pays back exactly what is left, so no kuruş is lost to rounding
+- What is left to refund is checked under the restaurant's receipt lock, so two refunds at the same moment can't both take the last unit
+- Revenue, the cash / card split and top products go down on the day the money goes back; bill counts and averages count sales only
+- A plate that was paid for but is still cooking can be stopped in the kitchen and refunded in one step
+- Owners refund from the Receipts page. In the staff app, Open Orders can stop a paid dish that is still cooking and give the money back (`payments.refund` permission). That refund counts against the bill's one approval limit, and on a receipt whose business day has ended it needs a manager's PIN whatever the amount
 
 ---
 
@@ -365,6 +399,7 @@ Scheduled, scoped discounts that apply themselves — on the menu the guest sees
 - **The owner sees it too** — item rows in the menu editor carry a live "-%20 · ₺104" chip sourced from the public menu endpoint (the very engine that prices guests), so the editor can never disagree with what the guest is being shown
 - **Campaigns follow the plan** — a restaurant downgraded off campaigns stops discounting bills (a grace period still counts), and a new party with no live campaign replaces the previous party's frozen discount
 - **Deleted targets** — when a category or item a campaign targets is deleted, it is dropped from the campaign's scope; if nothing live is left, saving refuses rather than widening the campaign to the whole menu
+- **Never more than the cart showed** — the cart says what total it showed. If prices moved meanwhile (a happy hour that ended between opening the cart and sending it), the server books nothing, and the cart shows the new prices and asks the guest to send again. A lower price simply goes through
 - **Reported, not just applied** — a campaign-priced line lands on the receipt carrying its base price and campaign id, so the day summary, the printable Z-report, the waiter's day-end view and the day-end email all show the campaign giveaway as its own number, separate from manual discounts
 
 ---
@@ -374,13 +409,14 @@ Scheduled, scoped discounts that apply themselves — on the menu the guest sees
 Guests scan the QR on their own table and order from the menu; payment stays at the register. Off by default — the owner flips a three-state mode when ready.
 
 - **The table QR is a credential, not a link** — it encodes a signed code (HMAC over the table id and a reprint counter) verified by pure recomputation against the table row the order path loads anyway: zero extra queries per guest request, no token store. "Reprint the QRs" bumps the counter and instantly kills every previously printed code — the recovery story for a leaked or photographed code is one tap plus a reprint
-- **Approve mode (default)** — every guest order lands in a dedicated awaiting-approval state that can reach neither the kitchen nor the bill until a waiter accepts it. The waiter app and the owner dashboard both flag the table and offer per-line or whole-batch approve/reject; a rejected line simply disappears — it was never made and never owed, so it leaves no ghost kitchen card and no entry in the waste report
-- **Auto mode** — for settled venues: guest lines go straight to the kitchen under a ticket id, riding the same event the waiter's Send-to-Kitchen emits, so the KDS and thermal auto-print work unchanged
+- **Approve mode (default)** — every guest order lands in a dedicated awaiting-approval state that can reach neither the kitchen nor the bill until a waiter accepts it. The waiter app and the owner dashboard both flag the table and offer per-line or whole-batch approve/reject; a rejected line is marked as refused, so the guest sees it wasn't taken; it was never made and never owed, so it leaves no ghost kitchen card and no entry in the waste report
+- **Auto mode** — for settled venues: guest lines go straight to the kitchen under a ticket id, riding the same event the waiter's Send-to-Kitchen emits, so the KDS and thermal auto-print work unchanged. The first order of a visit passes a Cloudflare Turnstile check, usually without the guest noticing; an order that can't pass is held for a waiter, as in approve mode, never refused
 - **One price engine** — the guest payload carries no prices at all; the server resolves every line from the menu through the same campaign-aware engine as waiter orders (happy-hour session lock included). The guest schema is strict: an unexpected field on a public endpoint is refused loudly, not silently stripped
 - **The guest page is the ordinary public menu** grown an ordering layer — every one of the nine designs gets the add-to-order control for free through the shared row component, and the order sheets follow the design's palette. The cart is client-side until submit and survives reloads; after submitting, the guest polls order status (approved / preparing / ready / served) — no SSE for guests by design, dozens of idle streams per venue is a scale trap
-- **Abuse is layered** — venue-NAT-sized IP limits, a tight per-phone session limit, a cap on open unapproved orders per table, strict bounds (20 lines, qty ≤ 10, note ≤ 120 chars), and printer-control-byte stripping on notes at intake
+- **Abuse is layered** — venue-NAT-sized IP limits, a per-table limit keyed on the signed code, a per-phone session limit, a cap on open unapproved orders per table, strict bounds (20 lines, qty ≤ 10, note ≤ 120 chars), and printer-control-byte stripping on notes at intake
 - **Stale carts are cleaned on load** — the cart kept on the phone is checked against the menu, by item id first and then by name (the same way the server resolves a stale id); lines whose dish, portion or extra no longer exists are removed and named in a snackbar
 - Guest ordering keeps running through a grace period, like any other feature the restaurant already uses
+- **Call the waiter / ask for the bill** — a button on the same menu, wherever ordering from the table is on. The guest reads that the staff were told, then that someone is on the way. One table's same call alerts at most once every three minutes, a call nobody closed stops counting after thirty, paying or closing the table clears its calls, and a transfer or merge takes them along
 - **Owner controls** — a three-state mode with plan gating on enable (turning it off is always allowed, downgrade included), an A4 print sheet of every table's QR as dashed cut-out cards, and a per-table on/off switch (the bar table, the winter terrace)
 
 ---
@@ -394,10 +430,11 @@ Item-level bill adjustments for the real-world "there's a hair in this dish" / w
 - **Two types** — *comp* (complimentary: food was made/served but not charged) and *void* (removed as an error or a customer return), tracked separately for reporting
 - **Quantity-aware** with a **mandatory reason**; available both on the owner dashboard (table cart) and the waiter table-detail screen
 - Removed lines stay **visible on the bill** (struck through, labelled as comped or returned) for guest + staff transparency, but are excluded from every total, payment picker and "amount owed"
-- **Manager-approval gate** — gated by `payments.applyDiscount`; a non-manager may comp/void up to a **configurable threshold** of the bill on their own (default 5%, owner-tunable 0–100% from Staff settings; `0` = every comp/void needs approval), beyond which a **manager PIN** is required (verified server-side — the POS "swipe a manager" pattern). With a valid PIN there's no upper ceiling; owners and managers act directly. The same configurable threshold + manager-PIN gate also governs payment-step **discounts**. Two valid approvers: any active manager's login PIN, **or** an owner-set restaurant **override PIN** (Staff settings) so a restaurant with no manager-role staff still has a working approver.
+- **One approval limit per bill** — a non-manager may give away up to a **configurable limit** on their own: a percentage of the bill (default 5%, owner-tunable 0–100%; `0` = everything needs approval) and, optionally, an amount in lira. Comps, voids, dishes cancelled while cooking, discounts and refunds of one bill all count together, and the count follows the bill through part payments, splits, merges and transfers; the next party at the table starts from zero. Beyond the limit a **manager PIN** is required (verified server-side — the POS "swipe a manager" pattern), asked for while the amount is being entered; one PIN approves one action. Owners and managers act directly. Two valid approvers: any active manager's login PIN, **or** an owner-set restaurant **override PIN** (Staff settings) so a restaurant with no manager-role staff still has a working approver.
 - **Brute-force-hardened PIN** — the manager-approval PIN has its own per-`(restaurant, staff)` lockout (5 wrong PINs → 15-minute cool-off), refused *before* the bcrypt check and degrading open if Redis is down. Failed and locked-out attempts are audit-logged (`manager.approval.failed` / `.lockedOut`); a `429` carries a `Retry-After`. The UI then guides the waiter to have a manager sign in with their own account.
 - **Idempotent** — each adjustment request carries an idempotency key, so a double-tap or network retry replays the original result instead of comping the line twice.
-- Every adjustment is written to an **append-only `OrderAdjustment` ledger** (item, amount, type, `fromStatus`, reason, staff, **who approved it** — manager id or "override" — and timestamp) — the foundation for comp/void/waste reporting and a future Reports page. The existing pre-kitchen cancel feeds the same ledger so food-waste reporting is complete.
+- **Unpaid lines leave only through a recorded path** — staff take a line off a bill by cancelling, comping or voiding it, never by editing the order; what was removed before payment has its own figure in the day summary
+- Every adjustment is written to an **append-only `OrderAdjustment` ledger** (item, amount, type, `fromStatus`, reason, staff, **who approved it** — manager id or "override" — and timestamp) — the foundation for comp/void/waste reporting and for the day-end list of approved actions. The existing pre-kitchen cancel feeds the same ledger so food-waste reporting is complete.
 - Backed by a generalised order-item state machine: terminal `comped` / `voided` statuses alongside `cancelled`, all part of the shared `NON_BILLABLE` set
 
 ---
@@ -410,16 +447,23 @@ Each completed payment generates a uniquely numbered receipt (`YYYYMMDD-NNNN`, s
 
 **Filters**
 - Date range (from / to)
-- Payment method (cash / card / all)
+- Payment method (cash / card / all; a mixed split shows under both)
 
 **Receipt list**
-- Paginated table (20 per page) with receipt number, table, items, total, payment method, date
+- Paginated table (20 per page) with receipt number, table, date, payment method and total
 - Click any row to open an itemised detail dialog
-- Per-receipt PDF export (80mm thermal receipt format)
+- Per-receipt PDF export (80mm thermal receipt format), also for staff who take payments
+- An equal split shows what each person paid
+
+**Sales export** *(Pro and Enterprise)*
+- The chosen date range as **Excel** (a sheet of receipts and a sheet of lines) or **CSV** (receipts, or one row per product line); up to a year at a time
+- Real dates in Istanbul time, money as numbers, a frozen header with filters; labels follow the panel's language, and the CSV its separators
+- Refunds, discounts, cash and card parts, split, staff member, refund reason and manager approval are columns of their own, and each receipt's lines add up to its total
+- Text that a spreadsheet could run as a formula is neutralised. The file is written without a third-party library, one export at a time, so a large one never slows the restaurants in service
 
 **Plan enforcement**
 - Receipts and Day Summary pages are visible to all plans, including the free tier
-- Users without a qualifying plan see a blur-lock overlay with a clear upgrade prompt and a one-click path to the Subscription page
+- Users without a qualifying plan see an upgrade card in place of the list, with a one-click path to the Subscription page
 - The API returns 403 if the plan does not include `paymentTracking`; the UI handles this gracefully without an error page
 
 ---
@@ -432,7 +476,7 @@ Select any calendar date and load an aggregate breakdown:
 
 | Metric | Description |
 |--------|-------------|
-| Order Count | Number of closed bills for the day |
+| Order Count | Number of sale receipts for the day; a bill paid in parts gives several |
 | Total Revenue | Sum of all `totalAmount` values |
 | Cash Revenue | Revenue from cash payments |
 | Card Revenue | Revenue from card payments |
@@ -440,7 +484,12 @@ Select any calendar date and load an aggregate breakdown:
 | Comps | Value comped off bills, from the `OrderAdjustment` ledger |
 | Voids | Value voided/returned off bills |
 | Waste | Value of items that had reached the kitchen (`fromStatus` ≠ pending) and were never sold |
-| Avg Order Value | Total revenue ÷ order count |
+| Removed before payment | Lines taken off a bill before the kitchen saw them |
+| Avg Order Value | Sales before refunds ÷ number of sale receipts |
+
+**Done with a manager's PIN** — at the top, one row per action over the approval limit or on a closed day's receipt: time, table, kind, amount, lines, who did it, who approved it and why, with filters by kind and by person. The same list is on the staff day report, in the PDF and in the day-end email. A day without any shows nothing.
+
+**The business day** — a restaurant open past midnight sets the hour its day starts, and the whole night counts as one day in every report.
 
 **Top Items table** — items ranked by quantity sold for the day.
 
@@ -455,17 +504,17 @@ Select any calendar date and load an aggregate breakdown:
 The same day-summary figures, delivered automatically. Owners opt in and pick a send hour; the report then arrives by email after each business day closes — no need to open the dashboard.
 
 - **Opt-in, per restaurant** — off by default; a toggle plus an Istanbul send-hour selector (0–23) live on the Restaurant Settings page. The chosen hour defaults to 01:00 (day close + 1h buffer so late-night sales have settled)
-- **Self-healing hourly job** — a cron tick computes the target day and the "already sent?" decision entirely from state (`istanbulDayStr(now-24h)` vs a `lastDayEndReportFor` stamp on the restaurant), so a missed run after a restart or downtime is picked up by the next tick with no backfill logic, and two ticks in the same day are idempotent (one email)
-- **Contents** — revenue, receipt count, average bill, cash/card split, discount, comp/void totals and the top 5 products, formatted in Turkish (thousands `.`, decimals `,`) with the restaurant's currency symbol
-- **Quiet on empty days** — a day with no sales is stamped and skipped (no email), which matters for the many inactive accounts; an SMTP failure is deliberately *not* stamped, so it retries on the next tick
-- **Plan-gated** — gated to Pro+ via the `dayEndReportEmail` plan feature; the settings endpoint and the job both enforce it, so a Free/Starter (or downgraded) restaurant is never mailed
+- **Self-healing hourly job** — a cron tick works out which day is owed and whether it was already sent entirely from state, following the restaurant's own business-day start, so a day missed to a restart or downtime is sent at the next chance, and two ticks in the same day are idempotent (one email)
+- **Contents** — revenue, receipt count, average bill, cash/card split, discount, comp/void totals, what was done with a manager's PIN and the top 5 products, in Turkish, with amounts in the currency's own format
+- **Quiet on empty days** — a day with no sales, refunds, comps or voids is stamped and skipped (no email), which matters for the many inactive accounts; a failed send is retried hourly, six times at most
+- **Plan-gated** — gated to Pro+ via the `dayEndReportEmail` plan feature; the settings endpoint and the job both enforce it, so a restaurant without the feature is never mailed; a grace period keeps it
 - Shares one aggregation service with the on-screen Day Summary, so the emailed numbers are byte-for-byte identical to the dashboard
 
 ---
 
 ## Analytics
 
-Five tabs share one date range (Today / This Week / This Month / Custom, up to a year), all on the Istanbul business day. A range that starts after it ends, or spans more than a year, is refused.
+Five tabs share one date range (Today / Last 7 Days / Last 30 Days / a range of your own, up to a year), all on the restaurant's business day. A range that starts after it ends, or spans more than a year, is refused.
 
 **Summary cards** — total and today's menu views, unique visitors, orders, revenue and average order value for the range.
 
@@ -473,11 +522,11 @@ Five tabs share one date range (Today / This Week / This Month / Custom, up to a
 |-----|---------------|
 | **Overview** | Daily menu views; revenue and orders by day |
 | **Sales** | Revenue and menu traffic by hour, the peak hour, payment-method breakdown, top products with quantity and average price |
-| **Staff** | A performance table per staff member: bills, orders sent, items served, average bill, revenue share, comps and voids. Deleted staff fall back to an archive row |
+| **Staff** | A performance table per staff member: bills, orders sent, items served, average bill, revenue share, comps and voids. A deleted account keeps its row, without its name and tagged "Archived" |
 | **Kitchen** | Kitchen tickets, items prepared, average prep time, prep time by hour and as a trend, slowest items |
-| **Comp / Void** | Comp, void/refund, cancel and waste totals, their share of revenue, a trend, by staff, and the most-removed items |
+| **Comp / Void** | Comp, void/refund, cancel, removed-before-payment and waste totals, their share of revenue, a trend, by staff, and the most-removed items |
 
-The analytics tier (Basic / Standard / Advanced / Premium) gates the depth of each tab per plan. Top products aggregate inside PostgreSQL rather than pulling a year of sales rows into memory.
+The analytics tier (Basic / Standard / Advanced) gates the depth of each tab per plan. Top products aggregate inside PostgreSQL rather than pulling a year of sales rows into memory. Menu views and activity logs are kept for a limited time; a range that reaches further back shows those days as gaps with a note, not as zeros.
 
 ---
 
@@ -488,16 +537,17 @@ Every public menu includes a "Powered by TRQR" watermark footer by default. The 
 - Is styled to match each template's color palette (dark on light themes, light/accent on dark themes)
 - Is automatically hidden for Pro and Enterprise restaurants (`removeBranding` feature flag)
 - Is never shown in the Dashboard print preview or Menu Designer preview mode
-- Is rendered server-side per request — no client-side override is possible; the `removeBranding` flag is resolved from the restaurant's active plan on the backend
+- Follows the `removeBranding` flag, which the backend resolves from the restaurant's active plan
 
 ---
 
 ## Print Export
 
-- Select template, paper format (A5 / A6 / Square)
+- Select template and paper size (A3 / A4 / A5)
 - Preview renders live in browser
-- Export to PDF via jsPDF + html2canvas pipeline
-- Menu items with images show photo thumbnails in all templates
+- Prints through the browser's own dialog, where it can also be saved as a PDF
+- Menu items with images show photo thumbnails in all templates, on paper and in the PDF
+- English names and descriptions print when the menu is printed in English
 
 ---
 
@@ -507,12 +557,12 @@ Platform administrators have access to a separate panel at `/admin`.
 
 **Overview**
 - Platform totals: restaurants, users, menu views, revenue
-- Plan distribution breakdown
+- Plan distribution breakdown, with running trials and grace periods counted apart from paid plans
 
 **Restaurant Management**
 - List all restaurants with search (name, email, public ID)
 - Change plan tier per restaurant
-- Override feature flags independently of plan
+- Switch single features on or off independently of the plan
 - Edit restaurant name
 - Delete restaurant (transactional cleanup of all associated data)
 
@@ -531,13 +581,14 @@ Platform administrators have access to a separate panel at `/admin`.
 
 ## Onboarding
 
-New restaurants are guided through a dismissible checklist:
-1. Set restaurant name
-2. Add your first menu item
-3. Preview your public menu
-4. Download your QR code
+New restaurants are guided through a checklist:
+1. Restaurant details
+2. First category
+3. Menu items
+4. Menu design (paid plans)
+5. QR code
 
-Each step tracks completion state independently. Checklist can be dismissed once all steps are complete.
+Each step tracks completion state independently. The checklist can be closed or skipped at any time and closes itself once every step is done.
 
 ---
 
@@ -554,13 +605,13 @@ All accounts must verify their email address before they can log in.
 4. Link contains a 256-bit random token (raw hex in email, SHA-256 hash stored in DB); expires in 24 hours
 
 **Resend & email change before verification**
-- Resend button with 60-second per-user cooldown (DB-tracked) and 5/hour IP rate limit
+- Resend button with a 2-minute per-user cooldown (DB-tracked), 3 per hour per IP, and a Turnstile check from the second try
 - Email address can be changed before verification — requires password confirmation; issues a new token
 
 **Email delivery**
-- Provider-agnostic service layer (`smtp` or `mailjet`)
+- Provider-agnostic service layer (SMTP today; another provider is one file)
 - Default: Google Workspace SMTP via Nodemailer
-- Bilingual HTML template — Turkish / English / bilingual mode based on user's browser language
+- HTML template in Turkish or English, following the language of the page it was asked for on
 
 ### Email Change (Authenticated)
 
@@ -569,8 +620,8 @@ Verified users can change their registered email address from the Restaurant Man
 **Flow**
 1. User enters new email + current password in the change-email form
 2. Password is verified server-side; new address is checked for uniqueness
-3. A confirmation email (bilingual HTML with logo) is sent to the **new** address with a signed token (SHA-256 hash stored, 24 h TTL)
-4. Until confirmed, a dismissible "pending change" banner is shown in the dashboard with a cancel option
+3. A confirmation email (HTML with logo, in Turkish or English) is sent to the **new** address with a signed token (SHA-256 hash stored, 24 h TTL)
+4. Until confirmed, the Restaurant page shows the pending address with a button that cancels the change
 5. On confirmation, `user.email` is atomically updated; a final uniqueness check guards against race conditions (another user registering the same address between request and confirm)
 6. If the token has expired or the address was taken, the confirmation page shows a clear error with a path to request a new link
 
@@ -585,24 +636,27 @@ Verified users can change their registered email address from the Restaurant Man
 ### Authentication
 
 - **JWT Access Tokens** — 15-minute expiry, verified on every protected request
-- **Rotating Refresh Tokens with reuse detection** — Stateless, HTTP-only refresh cookies (`Secure`, `SameSite=Strict`) that **rotate on every use** for both owner and staff sessions. The consumed token's JTI is recorded; a request bearing an already-consumed JTI means two parties hold the same cookie — a stolen-cookie replay — and force-logs-out the account. A short **grace window** absorbs the benign case (two browser tabs / a reload firing `/refresh` near-simultaneously) so it doesn't kick a legitimate user off every device. Auth is the JWT signature + Redis revocation, not a DB token column, so an owner can also stay signed in on more than one device.
+- **Rotating Refresh Tokens with reuse detection** — HTTP-only refresh cookies (`Secure`, `SameSite=Strict`) that **rotate on every use** for both owner and staff sessions. Redis keeps one record per session that names the good cookie; a request bearing a used-up one means two parties hold the same cookie — a stolen-cookie replay — and force-logs-out the account. A short **grace window** absorbs the benign case (two browser tabs / a reload firing `/refresh` near-simultaneously) so it doesn't kick a legitimate user off every device. When the new cookie was never used, the answer was lost on a weak signal: the old one renews again and the lost one is withdrawn, so if it did reach somebody else, its next use ends every session. There is no DB token column, so an owner can also stay signed in on more than one device.
 - **Session invalidation on credential change** — `change-password` and `reset-password` flog out every live session (access + refresh) via a per-user timestamp; `change-password` hands the current device a fresh token so the user who just changed their password stays signed in there while every other device is dropped.
-- **Redis Token Blacklist** — Revoked access tokens blacklisted by JTI; consumed refresh JTIs blacklisted on rotation; checked on every authenticated request and on each SSE heartbeat
+- **Redis Token Blacklist** — Revoked access tokens blacklisted by JTI; checked on every authenticated request and about every 75 s on an open SSE stream
+- **Staff PIN lock per account + network** — wrong PINs are counted before bcrypt runs, lock the account on that network only, and answer exactly like any other refused sign-in; the owner can lift the lock from the Staff page
 - **No account enumeration** — Login returns one generic `InvalidCredentials` for both an unknown identifier and a wrong password, and the not-found path burns a cost-matched bcrypt so timing doesn't reveal existence either; resend-verification answers an unknown email exactly like a real send. The true reason is still recorded in the audit log.
 - **Progressive CAPTCHA, outage-safe** — Cloudflare Turnstile triggered after repeated failed login attempts; verification fails safe on a provider outage (5 s timeout → `503` with `Retry-After`, never a hung request)
-- **Owner login lock per account + IP** — wrong passwords count per account and IP in a one-hour window. Ten from one IP lock the account for that IP only, so the owner's own device still gets in; a backstop locks the whole account for 15 minutes after 50 failures across all IPs. Both locks are checked before bcrypt and answer `429 AccountTemporarilyLocked` with `Retry-After`, which the sign-in button counts down. A correct password clears only its own IP's count, so the owner logging in doesn't wipe the count of an attack in progress
+- **Owner login lock per account + IP** — wrong passwords count per account and IP in a one-hour window. Ten from one IP lock the account for that IP only, so the owner's own device still gets in; a backstop locks the whole account for 15 minutes after 50 failures across all IPs, and a device the owner has signed in on before is spared that wider lock. Both locks are checked before bcrypt and answer `429 AccountTemporarilyLocked` with `Retry-After`, which the sign-in button counts down. A correct password clears only its own IP's count, so the owner logging in doesn't wipe the count of an attack in progress
 - **bcrypt Password Hashing** — Passwords hashed before storage; never stored in plaintext
-- **Logout always works** — owner logout never falls back to an unverified decode (an invalid cookie is simply cleared); staff logout blacklists the refresh cookie's JTI so a copied cookie can't be rotated afterwards
+- **Logout always works** — it never falls back to an unverified decode (an invalid cookie is simply cleared), and it ends the whole session, so neither a copied cookie nor a renewal on its way at that moment brings it back
+- **Text stays text** — what people type is stored as typed and escaped where it is shown; a menu heading like "Kids <12" reads the same everywhere. Keys that could reach an object's prototype are dropped from every request body
+- **Enforced Content-Security-Policy** — scripts run only from the site itself, Cloudflare's Turnstile and analytics hosts, or with a per-request nonce, and violations are reported
 - **Email lookups ignore case**, and usernames can't contain `@`, so a username can never be mistaken for an email
 - **Atomic signup** — User + Menu + Restaurant are created in a single transaction, so a mid-sequence failure can't leave a half-provisioned account
 - **Rate Limiting, actor-keyed and outage-safe** — Per-IP progressive limiter on auth endpoints; global limiter across all API routes keyed by **verified actor id** (owner/staff) rather than IP, so a restaurant behind one NAT isn't throttled collectively, with a separate wider bucket for guest menu views. Every limiter store falls back to an in-process memory store when Redis doesn't answer, and skips Redis entirely while the connection is down, so an outage neither returns 500s on every route nor lifts the limits
-- **Dedicated manager approval PIN** — A manager can set an approval PIN separate from their login PIN; once set, only it green-lights over-threshold discounts/comps/voids, so a PIN entered in front of other staff never doubles as a login credential (the check is brute-force-locked either way)
+- **Dedicated manager approval PIN** — A manager can set an approval PIN separate from their login PIN; once set, only it green-lights discounts, comps, voids and refunds past the limit, so a PIN entered in front of other staff never doubles as a login credential (the check is brute-force-locked either way)
 - **Forgot Password** — Secure token-based reset flow:
   - 256-bit random token; SHA-256 hash stored in DB — raw token never persisted
   - 1-hour TTL; one-time use (cleared immediately on consumption)
   - Per-account 60-second resend cooldown; per-IP 5/hour rate limit
   - All active sessions invalidated on successful reset
-  - Bilingual TR/EN reset email via SMTP
+  - Reset email in Turkish or English via SMTP
   - No user-enumeration — endpoint always responds with 200 regardless of whether the email exists
 
 ---
@@ -617,12 +671,12 @@ Every new account starts on the **Pro plan** with a **3-day free trial**. No cre
 - A countdown banner is shown in the dashboard during the trial
 
 **Expiry → grace period**
-- When a trial or a paid term ends (detected lazily on the next request, or by the nightly job), the plan drops and a **3-day grace period** begins, counted from the end date — a restaurant opened a week after its trial ended doesn't get a fresh three days
-- A warning banner on every dashboard page shows the enforcement date and an "Upgrade Plan" shortcut
+- When a trial or a paid term ends (detected lazily on the next request, or by the nightly job), the plan drops and a **3-day grace period** begins. The nightly job records the end if the owner hasn't been back, so nobody gets a fresh window by signing in weeks later
+- A warning banner on every dashboard page shows the enforcement date and an "Upgrade Plan" shortcut; the dashboard opens exactly what the server still runs
 - No data is modified during grace
 
 **What grace keeps — and what it doesn't**
-- Grace keeps **what the restaurant already uses, from the plan it actually had** (stored as `gracePlan`, so grace never opens a feature the restaurant didn't have before): taking payments, receipts and the day summary, listing / editing / pausing / removing campaigns, a PDF menu that is already uploaded, guest table ordering, the kitchen display, the day-end email, and analytics
+- Grace keeps **what the restaurant already uses, from the plan it actually had** (stored as `gracePlan`, so grace never opens a feature the restaurant didn't have before): taking payments, receipts, the sales export and the day summary, listing / editing / pausing / removing campaigns, a PDF menu that is already uploaded, guest table ordering, the kitchen display, the day-end email, and analytics
 - Anything that **creates something new** is gated on the current plan: a new campaign, setting a custom address, a PDF upload, AI menu import, a new kitchen account, or creating / reactivating staff past the current seat limit
 - Routes opt in to grace explicitly (`requireFeature(name, { duringGrace: true })`), so a new feature is plan-gated by default and never opened by a lapsed plan by accident
 
@@ -643,7 +697,7 @@ After the grace period (lazily on the next request, or by the nightly job), the 
 - **Dynamic SEO Landing Pages**: Multiple dedicated landing pages (QR Menu, Digital Menu, Contactless Menu) optimized for search engines in both Turkish and English.
 - **Service & Product Pages**: Specialized pages detailing pricing, system features, and example templates.
 - **Dynamic Meta Tags**: Full Open Graph and Twitter Card support on all marketing pages via React Helmet Async.
-- **Lead Generation**: Contact pages with fully integrated contact forms for enterprise inquiries.
+- **Contact**: Contact pages in both languages with a direct email address for support and enterprise inquiries.
 
 ---
 
@@ -651,8 +705,8 @@ After the grace period (lazily on the next request, or by the nightly job), the 
 
 A lightweight, fully integrated blog system for content marketing and user education.
 
-- **Blog Index**: Paginated list of articles with featured images, excerpts, and reading times.
-- **Article Pages**: Full Markdown rendering for rich blog posts.
+- **Blog Index**: A grid of articles with category, excerpt and reading time.
+- **Article Pages**: Articles in sections with headings and related posts.
 - **Bilingual Content**: Separate articles for Turkish (`/blog`) and English (`/en/blog`) audiences.
 - **SEO Optimized**: Each post includes custom meta tags, canonical URLs, and structured data ready for search engines.
 
@@ -668,6 +722,7 @@ Configurable per restaurant from the Restaurant Management page:
 | **Table Count** | Number of active tables; clamped to plan limit |
 | **Established Year** | Optional founding year shown on supported menu templates |
 | **Currency** | Display currency for all prices (see below) |
+| **Business Day Start** | The hour a business day begins, for restaurants open past midnight |
 | **Custom Menu URL** | Short slug for the public menu (Pro and Enterprise) |
 | **Email** | Change the registered email address with confirmation flow |
 | **Password** | Change account password |
@@ -700,7 +755,16 @@ Restaurants can configure the currency used throughout the platform — in the d
 - Currency stored as a `VARCHAR(8)` column (`currency`) on the `Menu` model; default `TRY`
 - Updated via `PUT /api/menu/currency` (authenticated, Zod-validated)
 - Frontend: `CurrencyContext` (React context + `useCurrency()` hook) provides `currencyCode` and `currencySymbol` to all dashboard and payment components; initialised from the menu fetch on Dashboard mount
-- Public menu: `MenuCurrencyContext` (inline React context within `Menu.tsx`) resolved from the `getMenuByPublicId` response
+- Public menu: `MenuCurrencyContext` (a React context in `publicMenu/menuContexts.ts`) resolved from the `getMenuByPublicId` response
+
+---
+
+## Legal & Privacy
+
+- Privacy policy, terms of use, KVKK information notice and cookie policy, each in Turkish and English and linked from every public page; a new account accepts the terms at sign-up
+- Retention periods and cookie lifetimes in the texts come from the same configuration the server uses, and a test holds the two together
+- All cookies are strictly necessary, so there is no consent banner to click away
+- Guest menu views are counted with a pseudonym that changes every day, not with an IP address
 
 ---
 
@@ -710,4 +774,4 @@ Every user-facing string in the dashboard, public menu, and error messages is lo
 - **Turkish** (primary language)
 - **English**
 
-Language is set per restaurant and can be changed at any time from the dashboard settings. The language selection also affects the public guest menu.
+The panel's language is picked per device from the top bar. The guest menu's language is a setting of its own on the Menu Design page.
