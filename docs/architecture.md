@@ -8,10 +8,10 @@ TRQR is a multi-tenant SaaS product — one deployment serves every restaurant, 
 Internet
   │
   ▼
-Cloudflare (CDN, DDoS protection, Turnstile CAPTCHA)
+Cloudflare (TLS, CDN, DDoS protection, Turnstile CAPTCHA)
   │
   ▼
-Nginx (TLS termination, reverse proxy)
+Nginx (static files, reverse proxy)
   │
   ├── /* ──────────────▶ React SPA (Vite, static files)
   │
@@ -37,9 +37,10 @@ The client is a **React 19 SPA** built with Vite. It communicates with the API e
 - **MUI v7** provides the entire design system. Dashboard components (cards, tables, dialogs) are assembled from a small set of reusable primitives: `DashboardSurfaceCard`, `DashboardActionStack`, `DashboardStateCard`.
 - **Plan enforcement is duplicated client-side** — not for security (server enforces), but for UX: plan-limit warnings and upgrade prompts are shown before a request is even made.
 - **i18next** handles all string externalization. Turkish is the primary language; English is a full translation.
-- **dnd-kit** powers the menu editor's drag-and-drop for category and item reordering.
-- **jsPDF + html2canvas** power the print export feature — the selected QR tabletop template is rendered to canvas and exported as a PDF.
+- **dnd-kit** powers the menu editor's drag-and-drop for the order of categories and of the items in them.
+- **jsPDF + html2canvas** export the QR tabletop cards, receipts and day summaries as PDFs; the printed menu uses the browser's own print dialog.
 - **Menu designs are data plus a component each.** A single options list (id, i18n name and description keys, accent colour) drives the Menu Designer, the print menu and the SEO example pages, so every design is named in both languages from one place; which designs a plan includes comes from the shared plan config the server enforces. Shared behaviour (search, badges, item sheet, header carousel, ordering controls) lives in one layer that every design consumes.
+- **Rows that rest.** Lists that can reach hundreds of rows (the guest menu, the menu editor, the staff lists) are memoised row by row. A small hook gives handlers a stable identity, a fast-changing value such as the cart's count travels in a context of its own, and a server answer is merged so that every object that didn't change keeps its identity. Tests count what is drawn, so one unstable prop fails the build instead of slowing a phone.
 - **Optimistic floor actions.** Service, Kitchen, the KDS and the waiter's open orders apply each action on top of the server's list at once (`useOptimisticSnapshot`), queue writes per table (`useKeyedQueue`) because the server checks each write against the table's version, and mirror the server's line moves as idempotent patches.
 
 ---
@@ -56,10 +57,9 @@ Request
   ├─ extractRealIp          – Extract actual client IP from Cloudflare CF-Connecting-IP header
   ├─ requestIdMiddleware     – Assign UUID to req.requestId; set X-Request-ID response header
   ├─ helmet                  – HTTP security headers (CSP, HSTS, X-Frame-Options, etc.)
-  ├─ express.json(16kb)      – Parse JSON body; tight global limit
+  ├─ express.json(16kb)      – Parse JSON body; tight global limit, wider for the menu and campaigns
   ├─ cookieParser            – Parse HTTP-only cookies (refresh token)
-  ├─ hpp                     – HTTP Parameter Pollution protection
-  ├─ xssSanitize             – Recursive XSS sanitization on body / query / params
+  ├─ bodyGuard               – Drop keys that could reach an object's prototype; text is stored as typed
   ├─ cors                    – Whitelist-based origin validation
   ├─ globalApiLimiter        – 600 req / 15 min rate limit across all /api routes
   │                            (Redis store, in-memory fallback during an outage)
@@ -69,9 +69,13 @@ Request
        ├─ loadPlan                   – Attach restaurant plan config + grace state to req
        ├─ requireFeature             – Gate access by plan feature flag; passes during
        │                               grace only for routes that opt in
+       ├─ requireAnalyticsTier       – Gate analytics by the plan's tier
+       ├─ authenticateStaff,         – PIN sessions of staff; one permission per action
+       │  requirePermission
+       ├─ authenticateAny            – Owner or staff, for the routes both use
        ├─ requireMenuLimits          – Validate menu mutations against plan limits
        ├─ requireAdmin               – Role check (user.role === 'admin')
-       ├─ verificationResendLimiter  – 5 resend requests / hour / IP
+       ├─ verificationResendLimiter  – 3 resend requests / hour / IP
        └─ validate(schema)           – Zod schema validation
 ```
 
@@ -82,22 +86,22 @@ Request
 | `userController` | Register (atomic User+Menu+Restaurant), login, rotating token refresh + reuse detection, logout, password reset/change (with session flogout), email verification (verify / resend / change pre-verification) |
 | `menuCrudController` | Menu read/write with before/after diff audit logging; item/category availability ("86") |
 | `menuQrController` | QR code generation, template management, print export |
-| `menuMetaController` | Restaurant name, language, currency, established year; sale recording (server-validated totals + idempotency) |
+| `menuMetaController` | Restaurant name, language, currency, established year, custom menu address, example menu |
 | `menuImageController` | Menu item image upload and removal |
 | `menuHeroImageController` | Header carousel photos: upload, reorder, remove |
 | `menuPdfController` | PDF menu upload and display-mode switch |
 | `menuImportController` | AI menu import: upload, provider adapter, schema-validated draft, quota |
 | `campaignController` | Campaign CRUD with scope pruning against the live menu |
-| `publicOrderController` | Guest table ordering: signed table codes, server-side pricing, order status |
+| `publicOrderController` | Guest table ordering: signed table codes, server-side pricing, order status, waiter and bill calls |
 | `seoController` | Sitemap of public menus |
 | `statsController` | Analytics aggregations (views, revenue, top items, hourly) on the Istanbul business day |
-| `salesController` | Receipt list/detail + day-summary report (revenue, cash/card, comp/void/waste) |
+| `salesController` | Receipt list/detail, refunds, payment-method corrections, Excel / CSV export, day-summary report (revenue, cash/card, comp/void/waste, approved actions) |
 | `tableController` | Table CRUD, order accumulation, status-safe merge/transfer, atomic `pay`, comp/void adjustments, order state-machine transitions |
 | `staffAuthController` / `staffManagementController` | Staff PIN login (rotating refresh + grace window), owner-managed staff accounts, roles & permission overrides |
 | `kitchenController` | KDS ticket rendering → ESC/POS thermal printer bytes (paid lines included, cancelled and voided lines left out); plan-gated to Pro |
 | `realtimeController` | Server-Sent Events stream + single-use stream-ticket issuance |
-| `restaurantController` | Restaurant settings, feature flags, approval threshold, override PIN, custom menu address |
-| `adminController` | Platform admin: user/restaurant management, audit log queries |
+| `restaurantController` | Table count, assignment and ordering mode, approval limits, override PIN, business-day start, day-end report settings |
+| `adminController` | Platform admin: user/restaurant management, plans and feature flags, audit log queries |
 
 ---
 
@@ -110,14 +114,14 @@ Request
 ```
 User
   ├── id (UUID)
-  ├── username, email, passwordHash
+  ├── username, email, password (bcrypt hash)
   ├── role (user | admin)
-  ├── onboardingState, lastLoginAt
+  ├── onboardingCompleted, onboardingStep, lastLoginAt
   ├── emailVerified (BOOLEAN, default false)
   ├── emailVerifiedAt (TIMESTAMP, nullable)
   ├── emailVerificationTokenHash (VARCHAR 64, nullable)  ← SHA-256 of raw token
   ├── emailVerificationTokenExpiry (TIMESTAMP, nullable) ← 24h TTL
-  └── verificationEmailSentAt (TIMESTAMP, nullable)      ← 60s resend cooldown
+  └── verificationEmailSentAt (TIMESTAMP, nullable)      ← 2 min resend cooldown
 
 Menu
   ├── id (UUID)
@@ -138,7 +142,8 @@ Restaurant
   ├── trialEndsAt, subscriptionEndsAt
   ├── gracePeriodEndsAt, gracePlan ← grace keeps only what this plan had
   ├── tableAssignmentMode, tableOrdering
-  ├── approvalThresholdPct, overridePinHash
+  ├── approvalThresholdPct, approvalAmountCap, overridePinHash
+  ├── businessDayStartHour       ← when a day begins, for venues open past midnight
   ├── dayEndReportEnabled, dayEndReportHour, lastDayEndReportFor
   └── featureFlags (JSONB)       ← per-restaurant plan overrides
 
@@ -151,14 +156,18 @@ Table                            (optimistic lock: version)
   ├── campaignContext (JSONB)    ← the session's frozen campaign prices
   ├── tokenVersion               ← table QR reprint counter (signed codes)
   ├── orderingDisabled
+  ├── waiterCalledAt, billRequestedAt ← a guest's call, until someone takes it
   └── mergedIntoTableId
 
 StaffUser
   ├── restaurantId, username (unique together), displayName
-  ├── pinHash, approvalPinHash, passwordHash (managers)
+  ├── pinHash, approvalPinHash (managers)
   ├── role, permissions (JSONB overrides), isActive
   ├── failedLoginCount, lockedUntil, mustChangePinAt
-  └── archivedDisplayName / archivedUsername / archivedAt ← reports keep a name after delete
+  └── archivedDisplayName / archivedUsername / archivedAt ← for the owner's records; reports show a deleted account
+
+StaffAssignedTable
+  └── staffUserId, tableId       ← who serves which table in `assigned` mode
 
 Campaign
   ├── restaurantId, name, active, priority
@@ -175,16 +184,20 @@ OrderAdjustment (append-only)
 
 SalesRecord
   ├── restaurantPublicId         ← denormalized for retention independence
-  ├── tableNumber, items (JSONB)
-  ├── totalAmount, paymentMethod
+  ├── tableNumber, items (JSONB), receiptNumber
+  ├── totalAmount, paymentMethod (cash | card | mixed)
+  ├── payments (JSONB)           ← each person's share of a mixed split
+  ├── kind (sale | refund), refundOfId, reason
+  ├── billId                     ← one id for every receipt of a bill
+  ├── approvedByManagerId, staffUserId, idempotencyKey
   └── closedAt
 
 MenuAccessLog
   ├── restaurantPublicId
-  ├── ipAddress, userAgent, referrer
+  ├── visitor key, userAgent, referrer ← a pseudonym that changes daily, not an address
   └── accessedAt
 
-AuditLog (immutable — no updates ever)
+AuditLog (immutable — no updates)
   ├── actorId, actorUsername, actorRole
   ├── requestId (UUID, indexed)
   ├── httpMethod, httpPath
@@ -197,8 +210,9 @@ AuditLog (immutable — no updates ever)
 ### Data Lifecycle
 
 - **MenuAccessLog** — purged after `LOG_RETENTION_DAYS` (default 90 days) via nightly cron
-- **SalesRecord** — purged after `SALES_RETENTION_DAYS` (default 365 days) via nightly cron
-- **AuditLog** — never purged; append-only
+- **SalesRecord** — kept for five full calendar years, then purged by the nightly cron
+- **AuditLog** — append-only; purged after `AUDIT_RETENTION_DAYS` (default 180 days)
+- **OrderAdjustment** — never purged; the ledger behind the comp / void / waste reports
 
 ---
 
@@ -208,7 +222,9 @@ AuditLog (immutable — no updates ever)
 Client                          Server
   │                               │
   ├─ POST /api/users/register ──▶ │
-  │  { username, email, password }│  hash password (bcrypt)
+  │  { username, email, password, │  hash password (bcrypt)
+  │    restaurantName,            │
+  │    termsVersion }             │
   │                               │  generate 256-bit token → SHA-256 hash stored
   │                               │  send verification email (non-blocking)
   │◀── 201 { email } ────────────│
@@ -221,10 +237,9 @@ Client                          Server
   │◀── 200 OK ───────────────────│
   │                               │
   ├─ POST /api/users/login ──────▶│
-  │  { email, password }          │
+  │  { identifier, password }     │  check progressive auth limit
   │  [+ Turnstile token if        │  verify password (bcrypt)
   │    brute-force detected]      │  check emailVerified → 403 if false
-  │                               │  check progressive auth limit
   │                               │
   │◀── 200 { accessToken } ───────│
   │    Set-Cookie: refreshToken   │  (HTTP-only, Secure, SameSite=Strict)
@@ -238,27 +253,33 @@ Client                          Server
   │                               │
   │  ... token expires ...        │
   │                               │
-  ├─ POST /api/users/refresh ───▶ │
+  ├─ POST …/refresh-token ──────▶ │
   │  Cookie: refreshToken         │  verify refresh JWT
-  │                               │  reuse check: consumed JTI? → grace-window
-  │                               │    replay, else force-logout (stolen cookie)
-  │                               │  ROTATE: issue new access + new refresh
-  │                               │    cookie, blacklist the consumed JTI
+  │                               │  look the session up in Redis:
+  │                               │    traded in a moment ago (other tab)
+  │                               │      → the pair the session has now
+  │                               │    its successor never used (lost on
+  │                               │      the way) → withdraw that, go on
+  │                               │    any older one → stolen copy,
+  │                               │      force-logout
+  │                               │  ROTATE: issue new access + new
+  │                               │    refresh cookie, update the record
   │◀── 200 { accessToken } ───────│  Set-Cookie: refreshToken (rotated)
   │                               │
   ├─ POST /api/users/logout ────▶ │
-  │  Authorization: Bearer <jwt>  │  blacklist access + refresh JTI
+  │  Authorization: Bearer <jwt>  │  blacklist access JTI, end the session
   │                               │  clear refresh cookie
   │◀── 200 OK ───────────────────│
 ```
 
-> **Rotating, stateless sessions.** Refresh tokens are not stored in a DB
-> column — auth is the JWT signature plus Redis revocation (blacklisted JTIs +
-> a per-user `flogout` timestamp). Every `/refresh` rotates the cookie and
-> records the consumed JTI; a replay of an already-consumed token is treated as
-> a stolen-cookie signal and force-logs-out the account, with a short grace
-> window so a multi-tab / reload race isn't punished. The same model backs the
-> staff PIN sessions. `change-password` / `reset-password` bump `flogout` to
+> **Rotating sessions.** Refresh tokens are not stored in a DB column — auth is
+> the JWT signature plus Redis: one small record per session that names its good
+> cookie, a blacklist of revoked access tokens, and a per-person `flogout`
+> timestamp. Every renewal rotates the cookie. A used-up cookie that comes back
+> is treated as a stolen copy and force-logs-out the account, with a short grace
+> window so a multi-tab / reload race isn't punished, and a phone that never
+> received the new cookie can renew with the old one. The same model backs the
+> staff PIN sessions. `change-password` / `reset-password` move `flogout` on to
 > drop every other live session. Realtime (SSE) connections authenticate with a
 > separate single-use, short-lived ticket so the access token never enters a URL.
 
@@ -271,10 +292,10 @@ Plan limits are enforced **exclusively server-side** via middleware. The client 
 On every menu mutation:
 1. `loadPlan` middleware fetches the restaurant's current plan config
 2. `requireMenuLimits` validates the incoming payload against plan limits
-3. If a limit is exceeded, the API returns `403 PlanLimitExceeded` with the specific feature, limit, and current count
+3. If the save would grow the menu past a limit, the API returns `403 PlanLimitExceeded` with the specific feature, limit, and current count; a menu left over the limit by a downgrade can still be edited and cut down
 4. The client shows a specific, actionable error message with a revert option
 
-Feature gates (payment tracking, campaigns, the kitchen display, analytics tier and so on) use the same `requireFeature(flagName)` middleware.
+Feature gates (payment tracking, campaigns, the kitchen display and so on) use the same `requireFeature(flagName)` middleware; the analytics tier has `requireAnalyticsTier`.
 
 **Grace period.** When a plan lapses, `loadPlan` marks the request as in grace and remembers the plan the restaurant had (`gracePlan`). A gate passes during grace only if its route opts in with `{ duringGrace: true }` — the routes that work on what already exists (paying a table, receipts, editing or pausing a campaign, a PDF already uploaded). Routes that create something new (a campaign, a custom address, a PDF upload, AI import, a kitchen account) are gated on the current plan. A new route is therefore plan-gated by default.
 
@@ -288,11 +309,13 @@ Several screens write to the same table and the same menu during service, so wri
 
 | Resource | Mechanism | On conflict |
 |----------|-----------|-------------|
-| Menu document | `menuVersion` sent as `baseVersion`; every write runs under a row lock and applies to the row's current state | `409 MenuChanged` — the editor stops saving and offers a reload |
+| Menu document | `menuVersion` sent as `baseVersion`; every write runs under a row lock and applies to the row's current state | `409 MenuChanged` — the editor puts its edits on top of the newer menu, and asks only when both changed the same category |
 | Sold-out flags | Not content: kept from the stored row on a full save, and toggling never moves the version | — |
 | Table | Sequelize optimistic lock (`version`); saves of one table are serialised and rebuilt on the latest copy, retried once | Stale list refused; `409 StaleOrders` for rows already paid or moved |
 | Full payment | Client sends the gross total it displayed (`expectedGross`) | `409 BillChanged` — nothing booked, the screen reloads |
-| Payments, comps, waiter appends | Idempotency keys | The original result is replayed; a key reused for another table is refused |
+| Refunds | Receipt lock, with what is left re-checked inside it | A second refund of the same unit is refused |
+| A guest's order | Client sends the total its cart showed | `409 PricesChanged` if it would cost more — nothing booked |
+| Payments, refunds, comps, cancels, lines moved to another table, waiter appends | Idempotency keys; requests with the same key take turns, so a double tap is one action | The original result is replayed to both; a key reused for another table is refused |
 | Receipt numbers | Per-restaurant advisory lock held to commit + unique index | — |
 | Staff seats | Advisory lock around create and reactivate | `403` past the plan's seat cap |
 
@@ -300,10 +323,11 @@ Several screens write to the same table and the same menu during service, so wri
 
 ## Deployment & CI
 
-- **Pull requests** run GitHub Actions: eslint, `tsc`, the client test suite (Vitest) and a production build; the server test suite (Jest) against real PostgreSQL 16 and Redis 7 service containers; and `npm audit` for both trees as a report.
-- **Merging to `main`** deploys only after those checks pass. The deploy script builds both images before touching anything live, validates the Nginx config, restarts only the API (databases are not recreated), reloads Nginx and health-checks the API, the SPA and the sitemap through Nginx; a failure exits non-zero with the last server log lines. The deploy wrapper refuses any commit that isn't on `origin/main`.
-- **Schema changes** ship as idempotent migrations that check the current schema before altering it.
-- **Backups** run nightly (database dump + image archive, owner-only permissions) and are copied off-site; a failed upload fails the job after the local backup is complete.
+- **Checks** run with one command in throwaway Linux containers, on the commit rather than the working folder: eslint, `tsc`, the client test suite (Vitest) and a production build; the server test suite (Jest) against real PostgreSQL 16 and Redis 7; and `npm audit` for both trees as a report. The result is reported on the commit.
+- **Merging to `main`** starts the deploy through GitHub Actions, which refuses code whose files haven't passed the checks. The deploy script builds the frontend and the server image before touching anything live, validates the Nginx config, restarts only the API (databases are not recreated), reloads Nginx and health-checks the API, its health endpoint (migrations done, database answering) and the SPA through Nginx; a failure exits non-zero with the last server log lines. The deploy wrapper refuses any commit that isn't on `origin/main`.
+- **While the API is replaced** (a few seconds) Nginx, and then the new server until its migrations are through, answers a fixed `503 ServerUpdating`. The app recognises it, says that the system is being updated, watches the health endpoint and goes on where it was: reads and session renewals wait and are sent again, while anything that changes data is never repeated by itself, since the old server may have carried it out before it stopped.
+- **Schema changes** ship as migrations that each run in a transaction of their own, together with the record that they ran, so one lands whole or not at all. A release that carries any takes a fresh, verified database dump first, and stops if it can't.
+- **Backups** run nightly (database dump + image archive, owner-only permissions) and are copied off-site; a failed upload fails the job after the local backup is complete, a failed run sends a mail, and a monthly restore test loads a backup into a scratch database and checks what came back.
 
 ---
 
@@ -316,6 +340,6 @@ Every meaningful server action emits an audit log entry with:
 - **From**: `ipAddress` (real IP after Cloudflare extraction), `userAgent`
 - **What**: `action` (dot-notation, e.g. `menu.updated`), `resourceType`, `resourceId`
 - **Result**: `status` (success / failure)
-- **Context**: `metadata` (JSONB) — before/after diffs for mutations, error codes for failures
+- **Context**: `metadata` (JSONB) — before/after diffs for menu saves, settings and staff edits, error codes for failures
 
-The `AuditLog` model is immutable: no `UPDATE` or `DELETE` operations are performed on it anywhere in the codebase.
+The `AuditLog` model is immutable: no `UPDATE` or `DELETE` operations are performed on single entries anywhere in the codebase; whole days leave together when the retention period ends.
