@@ -311,6 +311,7 @@ For owners who run the floor from one screen: everything waiting on someone, tab
 - Live over the `tables` stream; actions apply on screen at once and roll back on failure; tables keep their order while plates go out
 - Below Pro the page shows an upgrade prompt; a restaurant in its grace period keeps using it
 - **Live counts in the side menu** — whichever page is open, Service shows the tables waiting on someone and Kitchen the tickets still cooking, in the wide and the collapsed menu and on the phone. One realtime stream serves the whole dashboard
+- **Sound in the panel, off until it is turned on** — a speaker in the top bar turns it on for that browser. A table calling, asking for the bill or with an order to approve, and a plate that is ready, are then heard and written at the top of whichever page is open, over a dialog too, and announced again when nobody goes. On a computer it is heard from behind another window, and what came in the meantime is still there to be read
 
 ---
 
