@@ -86,7 +86,8 @@ Built with a strong emphasis on production security, plan-based access control, 
 - **Waiter app** (mobile-first) — table grid with live occupancy and an "awaiting payment" state, add a dish with one tap, change an unsent line with − and +, add per-item notes, send to kitchen, mark items served, collect payment (full / equal split / per-item, with discounts) and hand over the receipt as a PDF; when an order is refused, the cart says why and keeps the rest
 - **Comp / Void at the table** — pull an individual line (including a served dish) off the bill as a comp or a void/return with a reason, right from the table detail screen; gated by permission, and anything past the bill's approval limit prompts for a manager PIN inline
 - **Calls from tables** — a guest calling the waiter or asking for the bill is announced on any tab, with an "On my way" button; the table's card shows it until someone takes it, and it is announced again when nobody goes
-- **Alerts set on each device** — sound off, normal or loud, vibration, and which kind stays silent; after a locked phone wakes, one line says what was missed
+- **Alerts set on each device** — a sound of its own for each event, normal, loud or off, vibration, and which kind stays silent; after a locked phone wakes, one line says what was missed
+- **Notifications while the phone is locked** — turned on per device, for waiters, cashiers, managers and the kitchen; when a colleague takes the call, the notification says so quietly
 - **Kitchen Display System (KDS)** (tablet, Pro) — live order tickets, one card per send, with elapsed timers, mark a whole ticket ready in one tap (with a few seconds to undo it), sounds for new tickets and cancelled dishes (off, normal or loud), and auto-print to a WebUSB thermal printer. A ticket cancelled while cooking stays up as "stop" until a cook has seen it. A dish that was paid for while still cooking stays on its ticket with a plain "Paid" caption until it is served, and one given on the house is still made and brought. The print queue survives a yanked cable (offline queue in `localStorage`) and recovers from a bad ticket: one that repeatedly fails at the USB level is set aside so it can't wedge the tickets behind it, with a "couldn't print" warning to reprint by hand
 - **Offline-aware** — a persistent banner appears across the waiter and kitchen apps the moment the connection drops, so staff know it's the network, not the app; a failed request surfaces a clear "connection lost" message instead of failing silently. If only the live stream drops, screens keep refreshing on a timer and say so
 - **Open Orders** view — preparing and ready items grouped by table, with a buzz + toast the moment the kitchen marks something ready; "Served" and "Serve all" ask once, act at once and roll back if the server refuses, and tables stay in a stable order while plates go out
@@ -222,6 +223,7 @@ Built with a strong emphasis on production security, plan-based access control, 
 | Image Processing | sharp (upright, metadata stripped, WebP, small copies) |
 | Logging | Pino (structured JSON logs) |
 | Scheduled Jobs | node-cron |
+| Notifications | Web Push (VAPID), encrypted on `node:crypto` |
 | Password Hashing | bcryptjs |
 | Testing | Jest 30 + Supertest |
 
