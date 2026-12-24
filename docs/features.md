@@ -250,7 +250,9 @@ A mobile-first, permission-gated slice of the dashboard purpose-built for phone 
 - **A refusal is explained** — when an order doesn't go through, the cart says why (connection, sold out, menu changed, table merged…), takes out only a line that has sold out and keeps the rest
 - Collect payments (full / equal split / per-item) when `payments.collect` is granted; discounts gated separately by `payments.applyDiscount`. The success screen hands over the receipt as a PDF and can correct a wrongly tapped method with a manager's PIN
 - **Calls from tables** — a guest calling the waiter or asking for the bill buzzes on any tab, with an "On my way" button; the table's card, its page and a count on the Tables tab show it until someone takes it. Cashiers see tables asking for the bill first
-- "Ready" banner with vibration, on any tab, when the kitchen marks an order ready on a table the waiter can see (via the SSE realtime channel)
+- "Ready" banner, on any tab, when the kitchen marks an order ready on a table the waiter can see (via the SSE realtime channel). The plates one table gets together share one banner
+- **Sound and vibration, set on the phone** — a speaker in the top bar opens the settings: sound off, normal or loud (played as it is chosen), vibration, and whether plates from the kitchen or calls from the tables stay silent. One long tone means the pass, two short ones a table. A silenced alert still shows, and a device at the counter can keep its screen on
+- **Nobody forgotten** — a table that still waits after a minute and a half is announced again, and once more after another. When the phone was locked or offline, one line says what was missed: "While you were away: 2 tables asked for the waiter or the bill, 3 plates are ready"
 - The device stays signed in for 30 days, so the waiter doesn't re-enter the PIN every shift
 - **Managers and cashiers** also get a day report; managers get a **Stock** page to mark dishes sold out from the phone during service
 - **Serving is instant** — "Served" and "Serve all" ask once, then take the lines off the screen at once and put them back if the server refuses. Approving a guest order and sending to the kitchen wait for the server. Writes to the same table run one after another (the server checks each against the table's version); different tables run in parallel
@@ -268,8 +270,10 @@ Real-time order feed targeted at a tablet or in-store screen in the kitchen.
 - Cards appear automatically when a waiter sends an order (SSE-driven, no polling)
 - Each card shows table number + custom name, line items with portion, extras and notes, and a live "preparing" timer that turns amber at 15 minutes and red at 25
 - **Paid dishes stay on the ticket** — when a table pays for a dish that is still cooking, the line leaves the bill but stays on the kitchen screen with a plain "Paid" caption until it is served. A partly paid line splits: the unpaid rest stays on the bill, the paid part stays with the kitchen
+- **Comped while cooking, voided while cooking** — a dish given on the house is still made, called ready and served, with an "On the house" caption on the service lists; one that is voided is struck through and the kitchen is told to stop. Both can still be stopped later, without money changing hands
+- **A card per table** — when a ticket's dishes are moved to another table, each table keeps its own card, and a party that changes tables takes its plates in the kitchen along
 - **"Ready" button** marks the whole order ready, which clears the card and pushes a banner to the waiter's phone; an "Undo" button stays for a few seconds, and prep-time figures leave the undone tap out
-- **Chime** for new tickets, off until someone turns it on, remembered per device
+- **Sounds** for new tickets and for cancelled dishes, told apart without looking up (rising and falling), at a normal or loud level. Off until someone turns them on, remembered per device. A cancelled card nobody has acknowledged sounds twice more, and the screen says so when the browser holds the sound back until the first tap
 - **Cancelled while cooking** — the ticket stays up as "cancelled, stop" until a cook taps "Seen" (15 minutes at most), so a plate isn't finished for nobody
 - **Thermal receipt printing**:
   - Server renders the ticket as ESC/POS bytes (`esc-pos-encoder`)
@@ -307,6 +311,7 @@ For owners who run the floor from one screen: everything waiting on someone, tab
 - Live over the `tables` stream; actions apply on screen at once and roll back on failure; tables keep their order while plates go out
 - Below Pro the page shows an upgrade prompt; a restaurant in its grace period keeps using it
 - **Live counts in the side menu** — whichever page is open, Service shows the tables waiting on someone and Kitchen the tickets still cooking, in the wide and the collapsed menu and on the phone. One realtime stream serves the whole dashboard
+- **Sound in the panel, off until it is turned on** — a speaker in the top bar turns it on for that browser. A table calling, asking for the bill or with an order to approve, and a plate that is ready, are then heard and written at the top of whichever page is open, over a dialog too, and announced again when nobody goes. On a computer it is heard from behind another window, and what came in the meantime is still there to be read
 
 ---
 
@@ -344,7 +349,7 @@ The rules that keep two screens, two waiters or a retried request from corruptin
 - **Stale writes are refused** — the menu has a version (`409 MenuChanged`; the editor then puts the two copies together, or asks when both changed one category), each table has an optimistic-lock version, and a full payment carries the total on screen (`409 BillChanged`). The dashboard's full-order save carries the table version, so a stale list is refused instead of dropping a guest's QR order; saves of one table are serialised and rebuilt on the server's latest copy
 - **Rows the table no longer holds** — an order id that was already paid or moved from another screen gets `409 StaleOrders` instead of coming back as a new line billed twice; a repeated id gets `400 DuplicateOrderId`
 - **Raising the quantity of a line already sent** creates new pending units at today's price, through the sold-out check; an unsent line folds them back in when the price is unchanged
-- **Cancel and comp name the line state** — the unsent unit, not the one cooking
+- **Cancel, comp and move name the line** — with its state and its note: the served one, not the one cooking, and the plain one, not the "no chilli" one. The dialogs list them apart; if the line changed meanwhile, they close and say so
 - **Clearing a table** — staff can't erase lines still on the bill with one request (`403 UseCancelOrAdjust`; the owner keeps the full close); unapproved guest orders survive the close, and the close is audited
 - **No dangling references** — the menu is a JSON tree without foreign keys, so deletes clean up after themselves: campaign scopes drop deleted categories and items (and a campaign whose every target is gone is flagged in the editor rather than widened to "all"), staff table assignments go with deleted tables, and a guest cart saved before a menu change is checked against the menu on load
 - **Snapshots** — line names, portions, extras and table numbers are saved with the order, so receipts and reports read true after the menu changes
