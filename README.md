@@ -225,7 +225,7 @@ Built with a strong emphasis on production security, plan-based access control, 
 | Scheduled Jobs | node-cron |
 | Notifications | Web Push (VAPID), encrypted on `node:crypto` |
 | Password Hashing | bcryptjs |
-| Testing | Jest 30 + Supertest, much of it on the assembled server with a database that has the live one's structure; a load test that plays whole evenings |
+| Testing | Jest 30 + Supertest, much of it on the assembled server with a database that has the live one's structure; the client's types held against the server's real answers; a load test that plays whole evenings |
 
 ### Infrastructure
 
