@@ -206,7 +206,7 @@ Built with a strong emphasis on production security, plan-based access control, 
 | SEO | React Helmet Async |
 | CAPTCHA | Cloudflare Turnstile |
 | HTTP Client | Axios |
-| Testing | Vitest + Testing Library |
+| Testing | Vitest + Testing Library; playwright-core for whole evenings in a real browser: a guest, a waiter, the kitchen, the till and an owner work with the production build at the same time |
 
 ### Backend
 
@@ -235,7 +235,7 @@ Built with a strong emphasis on production security, plan-based access control, 
 | Reverse Proxy | Nginx |
 | CDN / DDoS Protection | Cloudflare |
 | Hosting | Self-hosted Docker host behind Cloudflare; the API container runs as a non-root user with all Linux capabilities dropped |
-| CI / CD | One command checks a commit in throwaway containers: lint, type check, client and server test suites (server tests against real PostgreSQL and Redis), a production build, and a backup taken and put back, and reports the result on the commit. Merging to `main` deploys through GitHub Actions, which refuses code without a passing check, with a health check through Nginx |
+| CI / CD | One command checks a commit in throwaway containers: lint, type check, client and server test suites (server tests against real PostgreSQL and Redis), a production build, a backup taken and put back, and at the end people at work with the finished site in a real browser, and reports the result on the commit. Merging to `main` deploys through GitHub Actions, which refuses code without a passing check, with a health check through Nginx |
 | Backups | Nightly database dump and image archive, copied off-site, with a mail when a run fails and a monthly restore test; a dump that is cut off is refused before it replaces anything; a fresh dump before any release that changes the schema |
 | Environment Config | `.env` file per environment; production refuses to start with missing or reused JWT secrets |
 
