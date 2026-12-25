@@ -316,7 +316,7 @@ Several screens write to the same table and the same menu during service, so wri
 | Refunds | Receipt lock, with what is left re-checked inside it | A second refund of the same unit is refused |
 | The approval limit of a bill | Measured again under the restaurant's receipt lock before a comp, cancel, discount or refund is written, in one transaction with its ledger row | The one that would pass the limit asks for a manager's PIN |
 | A guest's order | Client sends the total its cart showed | `409 PricesChanged` if it would cost more — nothing booked |
-| Payments, refunds, comps, cancels, lines moved to another table, waiter appends | Idempotency keys; requests with the same key take turns, so a double tap is one action | The original result is replayed to both; a key reused for another table is refused |
+| Payments, refunds, comps, cancels, lines moved to another table, waiter appends, guest orders | Idempotency keys; requests with the same key take turns, so a double tap is one action. The key and the first answer are written to PostgreSQL in the transaction of the work itself, so a power cut leaves both or neither, and are kept for seven days | The original result is replayed to both; a key reused for another table is refused. A guest whose order was paid or cancelled before the repeat came is told so and keeps the cart |
 | Receipt numbers | Per-restaurant advisory lock held to commit + unique index | — |
 | Staff seats | Advisory lock around create and reactivate, the account itself read and written under a row lock | `403` past the plan's seat cap |
 | A plan that ran out | Looked at again under a row lock before the nightly job takes it down | One that was renewed in the meantime stays |
