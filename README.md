@@ -225,7 +225,7 @@ Built with a strong emphasis on production security, plan-based access control, 
 | Scheduled Jobs | node-cron |
 | Notifications | Web Push (VAPID), encrypted on `node:crypto` |
 | Password Hashing | bcryptjs |
-| Testing | Jest 30 + Supertest |
+| Testing | Jest 30 + Supertest, much of it on the assembled server with a database that has the live one's structure; a load test that plays whole evenings |
 
 ### Infrastructure
 
@@ -235,8 +235,8 @@ Built with a strong emphasis on production security, plan-based access control, 
 | Reverse Proxy | Nginx |
 | CDN / DDoS Protection | Cloudflare |
 | Hosting | Self-hosted Docker host behind Cloudflare; the API container runs as a non-root user with all Linux capabilities dropped |
-| CI / CD | One command checks a commit in throwaway containers: lint, type check, client and server test suites (server tests against real PostgreSQL and Redis) and a production build, and reports the result on the commit. Merging to `main` deploys through GitHub Actions, which refuses code without a passing check, with a health check through Nginx |
-| Backups | Nightly database dump and image archive, copied off-site, with a mail when a run fails and a monthly restore test; a fresh dump before any release that changes the schema |
+| CI / CD | One command checks a commit in throwaway containers: lint, type check, client and server test suites (server tests against real PostgreSQL and Redis), a production build, and a backup taken and put back, and reports the result on the commit. Merging to `main` deploys through GitHub Actions, which refuses code without a passing check, with a health check through Nginx |
+| Backups | Nightly database dump and image archive, copied off-site, with a mail when a run fails and a monthly restore test; a dump that is cut off is refused before it replaces anything; a fresh dump before any release that changes the schema |
 | Environment Config | `.env` file per environment; production refuses to start with missing or reused JWT secrets |
 
 ---

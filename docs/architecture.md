@@ -311,19 +311,22 @@ Several screens write to the same table and the same menu during service, so wri
 |----------|-----------|-------------|
 | Menu document | `menuVersion` sent as `baseVersion`; every write runs under a row lock and applies to the row's current state | `409 MenuChanged` — the editor puts its edits on top of the newer menu, and asks only when both changed the same category |
 | Sold-out flags | Not content: kept from the stored row on a full save, and toggling never moves the version | — |
-| Table | Sequelize optimistic lock (`version`); saves of one table are serialised and rebuilt on the latest copy, retried once | Stale list refused; `409 StaleOrders` for rows already paid or moved |
+| Table | Whoever changes a table takes a turn at it: requests for one table wait for each other, those for different tables don't. Behind that an optimistic lock (`version`) | Two waiters at one table are both served, one after the other. A stale list is refused; `409 StaleOrders` for rows already paid or moved |
 | Full payment | Client sends the gross total it displayed (`expectedGross`) | `409 BillChanged` — nothing booked, the screen reloads |
 | Refunds | Receipt lock, with what is left re-checked inside it | A second refund of the same unit is refused |
+| The approval limit of a bill | Measured again under the restaurant's receipt lock before a comp, cancel, discount or refund is written, in one transaction with its ledger row | The one that would pass the limit asks for a manager's PIN |
 | A guest's order | Client sends the total its cart showed | `409 PricesChanged` if it would cost more — nothing booked |
 | Payments, refunds, comps, cancels, lines moved to another table, waiter appends | Idempotency keys; requests with the same key take turns, so a double tap is one action | The original result is replayed to both; a key reused for another table is refused |
 | Receipt numbers | Per-restaurant advisory lock held to commit + unique index | — |
-| Staff seats | Advisory lock around create and reactivate | `403` past the plan's seat cap |
+| Staff seats | Advisory lock around create and reactivate, the account itself read and written under a row lock | `403` past the plan's seat cap |
+| A plan that ran out | Looked at again under a row lock before the nightly job takes it down | One that was renewed in the meantime stays |
 
 ---
 
 ## Deployment & CI
 
-- **Checks** run with one command in throwaway Linux containers, on the commit rather than the working folder: eslint, `tsc`, the client test suite (Vitest) and a production build; the server test suite (Jest) against real PostgreSQL 16 and Redis 7; and `npm audit` for both trees as a report. The result is reported on the commit.
+- **Checks** run with one command in throwaway Linux containers, on the commit rather than the working folder: eslint, `tsc`, the client test suite (Vitest) and a production build; the server test suite (Jest) against real PostgreSQL 16, built to the live database's own structure, and Redis 7; the backup scripts, which take a dump of a database with something in every column, spoil it, put it back and compare every row; and `npm audit` for both trees as a report. The result is reported on the commit.
+- **A load test** plays whole evenings with one command, in containers without a way out: restaurants of 40 tables and ten screens each, guests ordering, waiters, a kitchen, payments whole, shared or by the dish. Its scenarios are a rush, up to fifteen restaurants at once, a whole shift signing in, a restart in the middle of service, and several people at one table in the same instant. A run fails if the books are not right to the last receipt, if anything was left undone, or if a promised time is missed. On one core of a desktop PC, 95 of 100 requests for the tables of a busy restaurant are answered within 100 ms.
 - **Merging to `main`** starts the deploy through GitHub Actions, which refuses code whose files haven't passed the checks. The deploy script builds the frontend and the server image before touching anything live, validates the Nginx config, restarts only the API (databases are not recreated), reloads Nginx and health-checks the API, its health endpoint (migrations done, database answering) and the SPA through Nginx; a failure exits non-zero with the last server log lines. The deploy wrapper refuses any commit that isn't on `origin/main`.
 - **While the API is replaced** (a few seconds) Nginx, and then the new server until its migrations are through, answers a fixed `503 ServerUpdating`. The app recognises it, says that the system is being updated, watches the health endpoint and goes on where it was: reads and session renewals wait and are sent again, while anything that changes data is never repeated by itself, since the old server may have carried it out before it stopped.
 - **Schema changes** ship as migrations that each run in a transaction of their own, together with the record that they ran, so one lands whole or not at all. A release that carries any takes a fresh, verified database dump first, and stops if it can't.
