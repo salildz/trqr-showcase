@@ -98,7 +98,7 @@ Request
 | `salesController` | Receipt list/detail, refunds, payment-method corrections, Excel / CSV export, day-summary report (revenue, cash/card, comp/void/waste, approved actions) |
 | `tableController` | Table CRUD, order accumulation, status-safe merge/transfer, atomic `pay`, comp/void adjustments, order state-machine transitions |
 | `staffAuthController` / `staffManagementController` | Staff PIN login (rotating refresh + grace window), owner-managed staff accounts, roles & permission overrides |
-| `kitchenController` | KDS ticket rendering → ESC/POS thermal printer bytes (paid lines included, cancelled and voided lines left out); plan-gated to Pro |
+| `kitchenController` | KDS ticket rendering → ESC/POS thermal printer bytes for the printer's own paper and letters, found at whichever table its party sits by now (paid lines included, cancelled and voided lines left out); plan-gated to Pro |
 | `realtimeController` | Server-Sent Events stream + single-use stream-ticket issuance |
 | `restaurantController` | Table count, assignment and ordering mode, approval limits, override PIN, business-day start, day-end report settings |
 | `adminController` | Platform admin: user/restaurant management, plans and feature flags, audit log queries |

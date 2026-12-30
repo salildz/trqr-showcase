@@ -269,20 +269,23 @@ Real-time order feed targeted at a tablet or in-store screen in the kitchen.
 
 - Available on **Pro and above**; route `/staff/kitchen`, optimised for landscape full-screen. The plan gate is enforced server-side on send-to-kitchen, ticket rendering and the kitchen stream (a restaurant in its grace period keeps working)
 - Cards appear automatically when a waiter sends an order (SSE-driven, no polling)
-- Each card shows table number + custom name, line items with portion, extras and notes, and a live "preparing" timer that turns amber at 15 minutes and red at 25
+- Each card shows table number + custom name, who sent the order, line items with portion, extras and notes, and a live "preparing" timer that turns amber at 15 minutes and red at 25
 - **Paid dishes stay on the ticket** — when a table pays for a dish that is still cooking, the line leaves the bill but stays on the kitchen screen with a plain "Paid" caption until it is served. A partly paid line splits: the unpaid rest stays on the bill, the paid part stays with the kitchen
 - **Comped while cooking, voided while cooking** — a dish given on the house is still made, called ready and served, with an "On the house" caption on the service lists; one that is voided is struck through and the kitchen is told to stop. Both can still be stopped later, without money changing hands
 - **A card per table** — when a ticket's dishes are moved to another table, each table keeps its own card, and a party that changes tables takes its plates in the kitchen along
 - **"Ready" button** marks the whole order ready, which clears the card and pushes a banner to the waiter's phone; an "Undo" button stays for a few seconds, and prep-time figures leave the undone tap out
 - **Sounds** for new tickets and for cancelled dishes, told apart without looking up (three notes rising and three falling), at a normal or loud level. On from the start, remembered per device. A cancelled card nobody has acknowledged sounds twice more, and the screen says so when the browser holds the sound back until the first tap. With notifications turned on, new and cancelled orders arrive while the screen is closed, too
 - **Cancelled while cooking** — the ticket stays up as "cancelled, stop" until a cook taps "Seen" (15 minutes at most), so a plate isn't finished for nobody
-- **Thermal receipt printing**:
-  - Server renders the ticket as ESC/POS bytes (`esc-pos-encoder`)
-  - **Pro**: WebUSB — the KDS browser sends the bytes directly to a USB thermal printer (58 mm layout)
+- **Thermal ticket printing**:
+  - **Pro**: WebUSB — the kitchen screen's browser sends the ticket straight to a USB thermal printer, without a print dialog. The server writes its ESC/POS bytes itself: a ticket needs only a handful of commands
+  - **Made to be read from the stove** — the table and the dishes in large letters, when it was sent and by whom, portion, extras and note. A long dish goes on below itself instead of being cut in the middle of a word
+  - **58 or 80 mm, Turkish letters included** — a printer can be asked neither how wide its paper is nor where it keeps "ğ" and "ş". So a trial ticket shows a rule as wide as the paper and a numbered line for each place the letters may be, and somebody picks what came out right. Once per printer
+  - **No ticket lost, none printed twice** — every ticket goes the same way: into a queue in the browser's storage, its content from the server, onto paper, out of the queue. One window prints at a time (Web Locks), and a ticket sent while no kitchen screen was open comes out when the next one opens
+  - **What waits comes out by itself** — after new paper, a loose cable or a lost connection, in the order it was sent. The server is asked about an old ticket first: one that was cancelled meanwhile does not come out, and one whose party moved says its new table
+  - **The screen says what is wrong** — not connected, not allowed, in use by another program, not printing (paper, cover), no answer from the server, and how many tickets wait. Another printer can be chosen right there and takes them over
+  - **Poison-ticket recovery** — a ticket the printer won't take, though it takes others, is set aside after a few attempts so it can't hold up the ones behind it, and the screen names its table until somebody has seen it. Switching the printer off for new paper is not held against the ticket that waited
+  - **Reprint** (gated by `kitchen.reprintTicket`) prints what the card has now, marked as a repeat. What people typed can only come out as letters, never as a command to the printer
   - **Enterprise** *(planned)*: optional "TRQR Print Agent" — a small Node binary running on a Raspberry Pi or mini-PC in the restaurant LAN, queues jobs and handles network/USB printing offline-safely
-  - Reprint button (gated by `kitchen.reprintTicket`) re-emits the same content with a `[REPRINT]` stamp; ticket text is stripped of control bytes so an order note can't inject printer commands
-  - Offline queue: pending tickets persisted in localStorage and flushed when the printer reconnects
-  - **Poison-ticket recovery**: a ticket that keeps failing at the USB level (bad bytes, a rejected command) is set aside after a few attempts so it can't wedge every ticket queued behind it — the KDS shows a "couldn't print" count so the kitchen can reprint that table by hand, while a device-level failure (unplugged cable) simply waits for the next retry and never quarantines a good ticket
 - **Offline awareness**: a persistent banner appears the moment connectivity drops, so kitchen and waiter staff can tell a network outage from an app fault. If only the live stream is down, screens refresh every 15 seconds and say so, and a ticket that arrived meanwhile is printed once
 - **Multiple kitchen stations** *(Enterprise, planned)*: menu items will be taggable with a station (`grill`, `cold`, `bar`, `dessert`) and routed to separate printer queues; the order line already has a field for it server-side
 
