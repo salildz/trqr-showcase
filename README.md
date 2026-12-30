@@ -173,6 +173,10 @@ Built with a strong emphasis on production security, plan-based access control, 
 
 ![Kitchen Display](assets/screenshots/kitchen-display.png)
 
+| What comes out of its printer, drawn from the bytes the server sends |
+|---|
+| ![Kitchen ticket](assets/screenshots/kitchen-ticket.png) |
+
 ### Marketing Pages
 
 | Landing Page | Pricing |
@@ -327,7 +331,7 @@ TRQR is built with a production security mindset throughout.
 - **Single-use SSE stream tickets** — The realtime (Server-Sent Events) channel is authenticated with a short-lived, single-use ticket instead of the access token, so the token never lands in a URL, proxy log, or browser history. Staff open the kitchen stream only with the kitchen permission and the tables stream only with the tables permission, one account can hold at most six streams, and the kitchen stream carries payment events without money fields.
 - **Session hygiene** — Changing a staff member's role, permissions or PIN ends their older sessions; signing out ends the whole session, so a copied cookie can't be rotated afterwards; deleting a restaurant or user signs everyone out; admin checks re-read the role from the database instead of trusting the token.
 - **Manager-PIN approval, brute-force locked** — Discounts, comps, voids and refunds past a bill's one approval limit require a manager PIN (or an owner-set override PIN); the check is rate-limited and locks out after repeated failures, and what was approved is listed in the day-end report. A manager can set a **dedicated approval PIN** distinct from their login PIN, so the code entered in front of other staff to approve an adjustment never doubles as a login credential.
-- **Thermal-printer command hardening** — Kitchen-ticket text (item names, notes, table/waiter labels) is stripped of control bytes before it reaches the ESC/POS encoder, so a crafted order note can't smuggle printer commands (drawer-kick, cutter) into the byte stream.
+- **Typed text is never a printer command** — The server writes the bytes of a kitchen ticket itself, and text has one way in: plain characters, and the letters of the printer's own table. Whatever is typed into a note, a dish or a name comes out as letters, never as a command (cash drawer, cutter). Tested with every character up to U+FFFF.
 - **Zod Validation** — All incoming API data validated against strict schemas before reaching business logic; JSONB row payloads are whitelisted (no passthrough) so client junk can't accumulate in the database.
 - **Text stays text** — What people type is stored exactly as typed and escaped where it is shown: React on screen, explicit escaping in emails, the sitemap and the printed menu. Object keys that could reach a prototype are dropped from every request body
 - **Tenant isolation** — Every delete of a stored file (item image, header photo, menu PDF, downgrade cleanup) checks that the key sits under the caller's own restaurant; image fields in a menu save are carried forward from the stored item, never taken from the client; the public menu never exposes storage keys; and a custom menu address can't be shaped like another restaurant's id.
